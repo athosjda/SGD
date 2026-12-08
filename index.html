@@ -1,188 +1,345 @@
 <!DOCTYPE html>
-<html style="height: 100% !important; width: 100% !important;" lang="pt-BR">
+<html lang="pt-BR">
 
 <head>
     <meta charset="UTF-8" />
-    <title>Grafos</title>
-    <!--Import Google Icon Font-->
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <!--Import materialize.css-->
-    <link type="text/css" rel="stylesheet" href="css/materialize.min.css" media="screen,projection" />
-
-    <link type="text/css" rel="stylesheet" href="css/style.css" />
-    <link type="text/css" rel="stylesheet" href="css/icofont.min.css">
-
-    <!--Let browser know website is optimized for mobile-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SGD — Simple Graph Design</title>
+    <meta name="description" content="Lousa digital interativa para criar grafos e visualizar algoritmos clássicos passo a passo (BFS, DFS)." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+    <link rel="stylesheet" href="css/style.css" />
 </head>
 
-<body style="height:100% !important; overflow-y: hidden;">
+<body data-theme="light">
+    <!-- Lousa Digital (Canvas Full-Viewport com HUD Responsivo) -->
+    <main class="whiteboard-shell">
+        <div id="cy" class="whiteboard-canvas" aria-label="Lousa digital para desenho de grafos"></div>
 
-    <div id="click" class="hide-on-small-only hide-on-med-and-up"></div>
-
-    <nav>
-        <div class="nav-wrapper grey darken-3">
-            <a class="brand-logo center hide-on-small-only">Simple Graph Design</a>
-            <a class="brand-logo center hide-on-med-and-up">SGD</a>
-            <a href="#" class="sidenav-trigger show-on-large right" data-target="option-side">
-                <i class="icofont-settings"></i>
-            </a>
-        </div>
-    </nav>
-
-    <div id="optionsNode" class="float_div">
-        <form class="col s12">
-            <div class="row">
-                <ul>
-                    <li>
-                        <div class="input-field col s8 offset-s2">
-                            <select id="optionColor" style="border-color: #fff; color: 424242">
-                                <option value="#666">Padrão</option>
-                                <option value="#b71c1c">Vermelho</option>
-                                <option value="#1565c0">Azul</option>
-                            </select>
-                            <label style="color: #fff;">Cor do Node</label>
-                        </div>
-                    </li>
-                    <li>
-                        <div class="input-field col s4 offset-s2">
-                            <a onclick="displayOptionsNodeOff(true)"><i class="icofont-check-alt icofont-2x center"
-                                    style="color:#e0e0e0;"></i></a>
-                        </div>
-                        <div class="input-field col s4 offset-s2">
-                            <a onclick="displayOptionsNodeOff(false)"><i class="icofont-close-line icofont-2x center"
-                                    style="color:#e0e0e0;"></i></a>
-                        </div>
-                    </li>
-                </ul>
+        <!-- Estado inicial quando a lousa está vazia -->
+        <div id="empty-state" class="empty-state" aria-live="polite">
+            <div class="empty-state-card">
+                <div class="empty-state-icon" aria-hidden="true">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="6" cy="6" r="3"></circle>
+                        <circle cx="18" cy="8" r="3"></circle>
+                        <circle cx="12" cy="18" r="3"></circle>
+                        <line x1="8.7" y1="6.8" x2="15.1" y2="7.5"></line>
+                        <line x1="7.4" y1="8.6" x2="10.6" y2="15.4"></line>
+                        <line x1="16.5" y1="10.6" x2="13.5" y2="15.4"></line>
+                    </svg>
+                </div>
+                <div class="empty-math-badge" id="empty-math-badge" aria-hidden="true">G = (V, E)</div>
+                <h2>Lousa pronta para o seu grafo</h2>
+                <p>Clique em qualquer ponto da tela para criar o primeiro nó, ou carregue um exemplo para testar BFS e DFS agora.</p>
+                <div class="empty-gestures">
+                    <span><strong>1 clique na tela</strong> cria nó</span>
+                    <span><strong>Clique A → B</strong> cria aresta</span>
+                    <span><strong>2 cliques</strong> exclui nó/aresta</span>
+                </div>
+                <button type="button" id="btn-load-demo" class="btn btn-primary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    Carregar grafo de exemplo
+                </button>
             </div>
-        </form>
+        </div>
+
+        <!-- HUD Superior (sem sobreposição em qualquer largura) -->
+        <div class="hud-top">
+            <header class="hud-slot hud-left">
+                <div class="surface-pill brand-pill">
+                    <div class="brand-mark" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="6" cy="12" r="2.8"></circle>
+                            <circle cx="18" cy="6" r="2.8"></circle>
+                            <circle cx="18" cy="18" r="2.8"></circle>
+                            <line x1="8.5" y1="10.8" x2="15.5" y2="7.2"></line>
+                            <line x1="8.5" y1="13.2" x2="15.5" y2="16.8"></line>
+                        </svg>
+                    </div>
+                    <div class="brand-text">
+                        <span class="brand-title">SGD</span>
+                        <span class="brand-subtitle">Simple Graph Design</span>
+                    </div>
+                </div>
+            </header>
+
+            <nav class="hud-slot hud-center" aria-label="Ferramentas da lousa">
+                <div class="surface-pill toolbar-pill">
+                    <div class="dropdown-wrap">
+                        <button type="button" id="btn-presets" class="icon-text-btn" aria-haspopup="true" aria-expanded="false" title="Carregar grafos de exemplo">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
+                            <span class="hide-sm">Exemplos</span>
+                        </button>
+                        <div id="presets-menu" class="dropdown-menu" role="menu" hidden>
+                            <div class="dropdown-header">Grafos prontos</div>
+                            <button type="button" class="dropdown-item" data-preset="classic" role="menuitem">
+                                <strong>Grafo Clássico</strong>
+                                <span>7 nós · ciclos e ramificações</span>
+                            </button>
+                            <button type="button" class="dropdown-item" data-preset="tree" role="menuitem">
+                                <strong>Árvore Binária</strong>
+                                <span>7 nós · ideal para comparar BFS vs DFS</span>
+                            </button>
+                            <button type="button" class="dropdown-item" data-preset="disconnected" role="menuitem">
+                                <strong>Componentes Desconexos</strong>
+                                <span>6 nós · 2 grupos isolados</span>
+                            </button>
+                            <button type="button" class="dropdown-item" data-preset="grid" role="menuitem">
+                                <strong>Grade 3×3</strong>
+                                <span>9 nós · ótimo para visualizar camadas do BFS</span>
+                            </button>
+                            <div class="dropdown-divider" role="separator"></div>
+                            <div class="dropdown-header">Classes de grafos (P₄)</div>
+                            <button type="button" class="dropdown-item" data-preset="p4Reducible" role="menuitem">
+                                <strong>P₄-Redutível</strong>
+                                <span>9 nós · (P₄ ∪ P₄) ⋈ K₁ · 2 P₄ disjuntos</span>
+                            </button>
+                            <button type="button" class="dropdown-item" data-preset="p4SparseSpider" role="menuitem">
+                                <strong>P₄-Esparso (Aranha)</strong>
+                                <span>12 nós · cabeça cografo (|R| = 6), |K| = |S| = 3</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <span class="toolbar-divider" aria-hidden="true"></span>
+
+                    <button type="button" id="btn-clear" class="icon-btn" title="Limpar lousa" aria-label="Limpar lousa">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+                    </button>
+
+                    <button type="button" id="btn-export" class="icon-btn" title="Exportar grafo como PNG" aria-label="Exportar PNG">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    </button>
+
+                    <button type="button" id="btn-theme" class="icon-btn" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+                        <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                        <svg id="icon-sun" class="is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                    </button>
+
+                    <button type="button" id="btn-help" class="icon-btn" title="Como usar e atalhos" aria-label="Ajuda e atalhos" aria-expanded="false">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                    </button>
+                </div>
+
+                <!-- Popover de Ajuda -->
+                <div id="help-popover" class="help-popover" hidden>
+                    <div class="help-header">
+                        <h3>Como usar a lousa</h3>
+                        <button type="button" id="btn-close-help" class="icon-btn icon-btn-sm" aria-label="Fechar ajuda">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                    </div>
+                    <ul class="help-list">
+                        <li><kbd>1 clique na tela</kbd><span>Criar um novo nó</span></li>
+                        <li><kbd>Nó A → Nó B</kbd><span>Criar aresta entre os nós</span></li>
+                        <li><kbd>2 cliques no nó</kbd><span>Excluir o nó selecionado</span></li>
+                        <li><kbd>2 cliques na aresta</kbd><span>Excluir a aresta</span></li>
+                        <li><kbd>Botão direito no nó</kbd><span>Mudar cor ou definir início</span></li>
+                        <li><kbd>Arrastar</kbd><span>Mover nó ou navegar pela lousa</span></li>
+                        <li><kbd>←</kbd> / <kbd>→</kbd><span>Passo anterior (Ant) / próximo (Prox)</span></li>
+                        <li><kbd>Espaço</kbd><span>Reproduzir ou pausar algoritmo</span></li>
+                        <li><kbd>Esc</kbd><span>Cancelar seleção atual</span></li>
+                    </ul>
+                </div>
+            </nav>
+
+            <div class="hud-slot hud-right">
+                <button type="button" id="btn-toggle-sidebar" class="surface-pill sidebar-toggle-btn" aria-expanded="false" aria-controls="algo-sidebar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                    <span>Algoritmos</span>
+                    <span id="sidebar-active-dot" class="active-dot" hidden></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- HUD Inferior (Zoom + Status Contextual sem colisão) -->
+        <div class="hud-bottom">
+            <div class="surface-pill zoom-pill">
+                <button type="button" id="btn-zoom-out" class="icon-btn icon-btn-sm" title="Diminuir zoom" aria-label="Diminuir zoom">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <span id="zoom-level" class="zoom-level">100%</span>
+                <button type="button" id="btn-zoom-in" class="icon-btn icon-btn-sm" title="Aumentar zoom" aria-label="Aumentar zoom">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+                <span class="toolbar-divider" aria-hidden="true"></span>
+                <button type="button" id="btn-zoom-fit" class="icon-btn icon-btn-sm" title="Centralizar grafo" aria-label="Centralizar grafo">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+                </button>
+                <span class="toolbar-divider hide-sm" aria-hidden="true"></span>
+                <span id="graph-stats" class="graph-stats hide-sm">0 nós · 0 arestas</span>
+            </div>
+
+            <div id="status-pill" class="surface-pill status-pill" aria-live="polite">
+                <span id="status-dot" class="status-dot"></span>
+                <span id="status-text" class="status-text">1 clique na tela: criar nó · Clique A → B: aresta · 2 cliques: excluir</span>
+                <button type="button" id="btn-cancel-selection" class="status-cancel-btn" hidden>Cancelar</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Menu Contextual do Nó (Botão Direito) -->
+    <div id="optionsNode" class="node-context-menu" role="menu" hidden>
+        <div class="context-header">
+            <span id="context-node-title">Nó #0</span>
+            <button type="button" id="btn-close-context" class="icon-btn icon-btn-sm" aria-label="Fechar menu">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div class="context-section">
+            <span class="context-label">Cor do nó</span>
+            <div class="color-swatches" id="color-swatches">
+                <button type="button" class="swatch" data-color="default" style="--swatch: #475569;" title="Padrão"></button>
+                <button type="button" class="swatch" data-color="blue" style="--swatch: #2563eb;" title="Azul"></button>
+                <button type="button" class="swatch" data-color="emerald" style="--swatch: #059669;" title="Verde"></button>
+                <button type="button" class="swatch" data-color="amber" style="--swatch: #d97706;" title="Âmbar"></button>
+                <button type="button" class="swatch" data-color="red" style="--swatch: #dc2626;" title="Vermelho"></button>
+                <button type="button" class="swatch" data-color="violet" style="--swatch: #7c3aed;" title="Roxo"></button>
+            </div>
+        </div>
+        <div class="context-actions">
+            <button type="button" id="btn-context-start" class="context-action-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                Definir como nó inicial
+            </button>
+            <button type="button" id="btn-context-delete" class="context-action-btn danger">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                Excluir nó
+            </button>
+        </div>
     </div>
 
-    <ul class="sidenav" id="option-side">
-        <div class="grey darken-3" style="height: 100% !important;">
-            <div class="row">
-                <ul>
-                    <li>
-                        <form class="col s12">
-                            <div class="row">
-                                <div class="input-field col s12">
-                                    <input id="node" type="number" class="validate"
-                                        style="border-color: #fff; color: #fff;">
-                                    <label for="node" style="color: #fff;">Node</label>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="input-field col s6">
-                                    <a href="#" class="btn grey darken-4 col s12"
-                                        onclick="BFSChamada(document.getElementById('node').value)"><span
-                                            class="white-text name">BFS</span></a>
-                                </div>
-                                <div class="input-field col s6">
-                                    <a href="#" class="btn grey darken-4 col s12"
-                                        onclick="DFSChamada(document.getElementById('node').value, -1)"><span
-                                            class="white-text name">DFS</span></a>
-                                </div>
-                            </div>
-                        </form>
-                    </li>
-                    <li>
-                        <form class="col s12">
-                            <div class="row">
-                                <div class="input-field col s6">
-                                    <a href="#" class="btn grey darken-4 col s12" onclick="resetColor()"><span
-                                            class="white-text name">Resatar Cor</span></a>
-                                </div>
-                                <div class="input-field col s6">
-                                    <a href="#" onclick="exportPng()"><i class="icofont-camera icofont-2x"
-                                            style="color:#e0e0e0;"></i></a>
-                                </div>
-                            </div>
-                        </form>
-                    </li>
-                </ul>
+    <!-- Barra Lateral Flutuante de Algoritmos e Pilha de Estados -->
+    <aside id="algo-sidebar" class="algo-sidebar" aria-label="Painel de algoritmos" hidden>
+        <div class="sidebar-header">
+            <div>
+                <h2 class="sidebar-title">Algoritmos</h2>
+                <p class="sidebar-subtitle">Execute e navegue passo a passo</p>
             </div>
+            <button type="button" id="btn-close-sidebar" class="icon-btn" aria-label="Fechar painel">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
         </div>
-    </ul>
 
-    <div class="row" style="height: 90% !important;">
-        <div id="cy" class="grey lighten-2  col s12 m9 l9 xl9" style="height: 100% !important; display: block;"></div>
-        <div class="col s0 m3 l3 xl3 hide-on-small-only grey darken-3" style="height: 100% !important;">
-            <div id="table1" class="DFS_table">
-                <div class="row">
-                    <div class="input-field col s6">
-                        <a href="#" class="btn grey darken-4 col s12" onclick="estadosDFS(false)"><span
-                                class="white-text name">Ant</span></a>
-                    </div>
-                    <div class="input-field col s6">
-                        <a href="#" class="btn grey darken-4 col s12" onclick="estadosDFS(true)"><span
-                                class="white-text name">Prox</span></a>
-                    </div>
+        <div class="sidebar-body">
+            <!-- Configuração do Algoritmo -->
+            <section class="panel-section">
+                <div class="field-label">Algoritmo</div>
+                <div class="segmented-control" role="tablist" aria-label="Escolha o algoritmo">
+                    <button type="button" class="segment-btn is-active" data-algo="BFS" role="tab" aria-selected="true">
+                        <span>BFS</span>
+                        <small>Largura</small>
+                    </button>
+                    <button type="button" class="segment-btn" data-algo="DFS" role="tab" aria-selected="false">
+                        <span>DFS</span>
+                        <small>Profundidade</small>
+                    </button>
                 </div>
-                <div class="row">
-                    <table class="highlight responsive-table">
-                        <thead class="white-text text-darken-2">
-                            <tr>
-                                <th>Index</th>
-                                <th>Cor</th>
-                                <th>&pi;</th>
-                                <th>D</th>
-                                <th>F</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tableDFS" class="white-text text-darken-2">
-                        </tbody>
+                <p id="algo-hint" class="algo-hint">Explora o grafo em camadas usando uma fila (FIFO), calculando a menor distância em arestas.</p>
+                <div id="algo-formula-bar" class="algo-formula-bar" aria-label="Notação matemática do algoritmo"></div>
+
+                <div class="start-node-row">
+                    <div class="select-wrap">
+                        <label for="node" class="field-label">Nó inicial</label>
+                        <select id="node" class="field-select">
+                            <option value="">Nenhum nó na lousa</option>
+                        </select>
+                    </div>
+                    <button type="button" id="btn-run-algo" class="btn btn-primary run-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                        Executar
+                    </button>
+                </div>
+
+                <div class="secondary-actions">
+                    <button type="button" id="btn-reset-color" class="btn btn-ghost btn-sm">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                        Resetar visual
+                    </button>
+                </div>
+            </section>
+
+            <!-- Aviso quando ainda não executou -->
+            <section id="algo-empty-hint" class="panel-section algo-placeholder">
+                <p>Selecione o nó inicial e clique em <strong>Executar</strong> para gerar a linha do tempo de estados e navegar com <strong>Ant</strong> e <strong>Prox</strong>.</p>
+            </section>
+
+            <!-- Resultados e Controle Passo a Passo -->
+            <section id="algo-results" class="panel-section algo-results" hidden>
+                <div class="stepper-header">
+                    <span id="algo-running-tag" class="algo-tag">BFS</span>
+                    <span id="step-badge" class="step-badge">Passo 0 / 0</span>
+                </div>
+
+                <!-- Barra de progresso / scrubber -->
+                <input type="range" id="step-slider" class="step-slider" min="0" max="0" value="0" aria-label="Linha do tempo da execução" />
+
+                <!-- Controles ANT / PLAY / PROX -->
+                <div class="stepper-controls">
+                    <button type="button" id="btn-step-first" class="btn btn-surface btn-icon-only" title="Primeiro passo" aria-label="Primeiro passo">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+                    </button>
+                    <button type="button" id="btn-step-prev" class="btn btn-surface btn-step" title="Passo anterior (←)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        <span>Ant</span>
+                    </button>
+                    <button type="button" id="btn-step-play" class="btn btn-primary btn-icon-only" title="Reproduzir / Pausar (Espaço)" aria-label="Reproduzir">
+                        <svg id="icon-play" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                        <svg id="icon-pause" class="is-hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    </button>
+                    <button type="button" id="btn-step-next" class="btn btn-surface btn-step" title="Próximo passo (→)">
+                        <span>Prox</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
+                    <button type="button" id="btn-step-last" class="btn btn-surface btn-icon-only" title="Último passo" aria-label="Último passo">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+                    </button>
+                    <button type="button" id="btn-play-speed" class="btn btn-ghost speed-btn" title="Velocidade da animação">1×
+                    </button>
+                </div>
+
+                <!-- Explicação em linguagem natural do passo atual -->
+                <div id="step-description" class="step-description" aria-live="polite"></div>
+
+                <!-- Estrutura auxiliar: Fila (BFS) ou Pilha (DFS) -->
+                <div class="ds-box">
+                    <div class="ds-header">
+                        <span id="ds-label" class="field-label">Fila</span>
+                        <span id="ds-order-hint" class="ds-order-hint">frente → fim</span>
+                    </div>
+                    <div id="ds-items" class="ds-items"></div>
+                </div>
+
+                <!-- Tabela CLRS de Estados -->
+                <div class="table-wrap">
+                    <table class="state-table">
+                        <thead id="algo-table-head"></thead>
+                        <tbody id="algo-table-body"></tbody>
                     </table>
                 </div>
-            </div>
 
-            <div id="table2" class="BFS_table">
-                <div class="row">
-                    <div class="input-field col s6">
-                        <a href="#" class="btn grey darken-4 col s12" onclick="estadosBFS(false)"><span
-                                class="white-text name">Ant</span></a>
-                    </div>
-                    <div class="input-field col s6">
-                        <a href="#" class="btn grey darken-4 col s12" onclick="estadosBFS(true)"><span
-                                class="white-text name">Prox</span></a>
-                    </div>
+                <!-- Legenda -->
+                <div class="legend-grid">
+                    <div class="legend-item"><span class="legend-dot dot-white"></span>Branco (não visitado)</div>
+                    <div class="legend-item"><span class="legend-dot dot-gray"></span>Cinza (descoberto)</div>
+                    <div class="legend-item"><span class="legend-dot dot-black"></span>Preto (finalizado)</div>
+                    <div class="legend-item"><span class="legend-line line-tree"></span>Aresta de árvore</div>
+                    <div class="legend-item"><span class="legend-line line-cycle"></span>Retorno / ciclo</div>
                 </div>
-                <div class="row">
-                        <span class="white-text text-darken-2">Fila: </span>
-                    <span class="white-text text-darken-2" id="fila"></span>
-                </div>
-                <div class="row">
-                    <table class="highlight responsive-table">
-                        <thead class="white-text text-darken-2">
-                            <tr>
-                                <th>Index</th>
-                                <th>Cor</th>
-                                <th>&pi;</th>
-                                <th>&sigma;</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tableBFS" class="white-text text-darken-2">
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            </section>
         </div>
-    </div>
+    </aside>
 
-    <!--JavaScript at end of body for optimized loading-->
-    <script type="text/javascript" src="js/materialize.min.js"></script>
+    <!-- Toast de Notificações -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script>
-        document.addEventListener("DOMContentLoaded", function () {
-            var elems = document.querySelectorAll(".sidenav");
-            var instances = M.Sidenav.init(elems);
-
-            var elems = document.querySelectorAll('select');
-            var instances = M.FormSelect.init(elems);
-        });
-    </script>
-    <script type="text/javascript" src="js/code.js"></script>
-    <script type="text/javascript" src="js/algortmos.js"></script>
+    <script src="js/algortmos.js"></script>
+    <script src="js/code.js"></script>
 </body>
 
 </html>

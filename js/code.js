@@ -1,220 +1,1315 @@
-let estado = { valor: 0 }
-let contNode = 0
-let nodeLink = false
-let tapEdge = true
-let tapNode = true
-let floatDiv = true
-let isNotDirected = true
-let idModify = ''
-let ant = ''
-let antRemove = ''
-let cy = cytoscape({
-    container: document.getElementById('cy'),
+/* ==========================================================================
+   SGD — Simple Graph Design
+   Controlador da Lousa Digital, Interações do Grafo e Navegador de Estados
+   ========================================================================== */
 
-    elements: [],
-    style: [
-        {
-            selector: 'node',
-            style: {
-                'background-color': '#666',
-                'label': 'data(id)'
+(function () {
+    'use strict';
+
+    // Estado principal da aplicação
+    let contNode = 0;
+    let selectedNodeId = null; // Primeiro nó clicado (conectar ou excluir no 2º clique)
+    let selectedEdgeId = null; // Primeira aresta clicada (excluir no 2º clique)
+    let contextNodeId = null;  // Nó aberto no menu de botão direito
+
+    let selectedAlgo = 'BFS';
+    let currentStep = 0;
+    let playTimer = null;
+    let playSpeedIndex = 0;
+    const PLAY_SPEEDS = [
+        { label: '1×', ms: 900 },
+        { label: '2×', ms: 450 },
+        { label: '0.5×', ms: 1600 }
+    ];
+
+    const ALGO_DESCRIPTIONS = {
+        BFS: 'Explora o grafo em camadas usando uma fila (FIFO), encontrando a menor distância em arestas a partir do nó inicial.',
+        DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.'
+    };
+
+    const ALGO_FORMULAS = {
+        BFS: [
+            { label: 'Tempo', tex: 'O(|V| + |E|)', fallback: 'O(|V| + |E|)' },
+            { label: 'Distância', tex: 'd[v] \\in \\mathbb{N}_0 \\cup \\{\\infty\\}', fallback: 'd[v] ∈ ℕ₀ ∪ {∞}' }
+        ],
+        DFS: [
+            { label: 'Tempo', tex: 'O(|V| + |E|)', fallback: 'O(|V| + |E|)' },
+            { label: 'Parênteses', tex: 'd[v] < f[v]', fallback: 'd[v] < f[v]' }
+        ]
+    };
+
+    // Referências de DOM
+    const dom = {
+        body: document.body,
+        cyContainer: document.getElementById('cy'),
+        emptyState: document.getElementById('empty-state'),
+        emptyMathBadge: document.getElementById('empty-math-badge'),
+        btnLoadDemo: document.getElementById('btn-load-demo'),
+
+        btnPresets: document.getElementById('btn-presets'),
+        presetsMenu: document.getElementById('presets-menu'),
+        btnClear: document.getElementById('btn-clear'),
+        btnExport: document.getElementById('btn-export'),
+        btnTheme: document.getElementById('btn-theme'),
+        iconMoon: document.getElementById('icon-moon'),
+        iconSun: document.getElementById('icon-sun'),
+        btnHelp: document.getElementById('btn-help'),
+        helpPopover: document.getElementById('help-popover'),
+        btnCloseHelp: document.getElementById('btn-close-help'),
+
+        btnToggleSidebar: document.getElementById('btn-toggle-sidebar'),
+        sidebarActiveDot: document.getElementById('sidebar-active-dot'),
+        algoSidebar: document.getElementById('algo-sidebar'),
+        btnCloseSidebar: document.getElementById('btn-close-sidebar'),
+
+        segmentBtns: document.querySelectorAll('.segment-btn'),
+        algoHint: document.getElementById('algo-hint'),
+        algoFormulaBar: document.getElementById('algo-formula-bar'),
+        nodeSelect: document.getElementById('node'),
+        btnRunAlgo: document.getElementById('btn-run-algo'),
+        btnResetColor: document.getElementById('btn-reset-color'),
+        algoEmptyHint: document.getElementById('algo-empty-hint'),
+        algoResults: document.getElementById('algo-results'),
+        algoRunningTag: document.getElementById('algo-running-tag'),
+        stepBadge: document.getElementById('step-badge'),
+        stepSlider: document.getElementById('step-slider'),
+        btnStepFirst: document.getElementById('btn-step-first'),
+        btnStepPrev: document.getElementById('btn-step-prev'),
+        btnStepPlay: document.getElementById('btn-step-play'),
+        iconPlay: document.getElementById('icon-play'),
+        iconPause: document.getElementById('icon-pause'),
+        btnStepNext: document.getElementById('btn-step-next'),
+        btnStepLast: document.getElementById('btn-step-last'),
+        btnPlaySpeed: document.getElementById('btn-play-speed'),
+        stepDescription: document.getElementById('step-description'),
+        dsLabel: document.getElementById('ds-label'),
+        dsOrderHint: document.getElementById('ds-order-hint'),
+        dsItems: document.getElementById('ds-items'),
+        tableHead: document.getElementById('algo-table-head'),
+        tableBody: document.getElementById('algo-table-body'),
+
+        contextMenu: document.getElementById('optionsNode'),
+        contextNodeTitle: document.getElementById('context-node-title'),
+        btnCloseContext: document.getElementById('btn-close-context'),
+        colorSwatches: document.getElementById('color-swatches'),
+        btnContextStart: document.getElementById('btn-context-start'),
+        btnContextDelete: document.getElementById('btn-context-delete'),
+
+        btnZoomOut: document.getElementById('btn-zoom-out'),
+        btnZoomIn: document.getElementById('btn-zoom-in'),
+        btnZoomFit: document.getElementById('btn-zoom-fit'),
+        zoomLevel: document.getElementById('zoom-level'),
+        graphStats: document.getElementById('graph-stats'),
+
+        statusPill: document.getElementById('status-pill'),
+        statusText: document.getElementById('status-text'),
+        btnCancelSelection: document.getElementById('btn-cancel-selection'),
+        toast: document.getElementById('toast')
+    };
+
+    // =========================================================================
+    // Tema e Estilos do Cytoscape
+    // =========================================================================
+
+    function buildCyStyle(theme) {
+        const isDark = theme === 'dark';
+
+        return [
+            {
+                selector: 'node',
+                style: {
+                    'width': 44,
+                    'height': 44,
+                    'background-color': isDark ? '#1e293b' : '#ffffff',
+                    'border-width': 2.5,
+                    'border-color': isDark ? '#64748b' : '#475569',
+                    'label': 'data(id)',
+                    'color': isDark ? '#f8fafc' : '#0f172a',
+                    'font-family': 'JetBrains Mono, monospace',
+                    'font-size': 14,
+                    'font-weight': 600,
+                    'text-valign': 'center',
+                    'text-halign': 'center',
+                    'overlay-opacity': 0,
+                    'transition-property': 'background-color, border-color, border-width, color',
+                    'transition-duration': '0.16s'
+                }
+            },
+            // Cores customizadas pelo usuário (via menu de botão direito)
+            {
+                selector: 'node.color-blue',
+                style: {
+                    'background-color': '#2563eb',
+                    'border-color': '#1d4ed8',
+                    'color': '#ffffff'
+                }
+            },
+            {
+                selector: 'node.color-emerald',
+                style: {
+                    'background-color': '#059669',
+                    'border-color': '#047857',
+                    'color': '#ffffff'
+                }
+            },
+            {
+                selector: 'node.color-amber',
+                style: {
+                    'background-color': '#d97706',
+                    'border-color': '#b45309',
+                    'color': '#ffffff'
+                }
+            },
+            {
+                selector: 'node.color-red',
+                style: {
+                    'background-color': '#dc2626',
+                    'border-color': '#b91c1c',
+                    'color': '#ffffff'
+                }
+            },
+            {
+                selector: 'node.color-violet',
+                style: {
+                    'background-color': '#7c3aed',
+                    'border-color': '#6d28d9',
+                    'color': '#ffffff'
+                }
+            },
+            // Estados semânticos dos algoritmos (têm precedência durante simulação)
+            {
+                selector: 'node.algo-branco',
+                style: {
+                    'background-color': isDark ? '#0f172a' : '#ffffff',
+                    'border-color': isDark ? '#475569' : '#94a3b8',
+                    'border-width': 2.5,
+                    'color': isDark ? '#cbd5e1' : '#475569'
+                }
+            },
+            {
+                selector: 'node.algo-cinza',
+                style: {
+                    'background-color': isDark ? '#78350f' : '#fef3c7',
+                    'border-color': '#f59e0b',
+                    'border-width': 3,
+                    'color': isDark ? '#fef3c7' : '#92400e'
+                }
+            },
+            {
+                selector: 'node.algo-preto',
+                style: {
+                    'background-color': isDark ? '#4f46e5' : '#1e293b',
+                    'border-color': isDark ? '#818cf8' : '#0f172a',
+                    'border-width': 3,
+                    'color': '#ffffff'
+                }
+            },
+            {
+                selector: 'node.algo-active',
+                style: {
+                    'width': 52,
+                    'height': 52,
+                    'border-color': '#3b82f6',
+                    'border-width': 4.5,
+                    'overlay-opacity': 0
+                }
+            },
+            // Seleção de interação na lousa
+            {
+                selector: 'node.selected-link',
+                style: {
+                    'width': 50,
+                    'height': 50,
+                    'border-color': '#2563eb',
+                    'border-width': 4.5,
+                    'overlay-opacity': 0
+                }
+            },
+            // Arestas
+            {
+                selector: 'edge',
+                style: {
+                    'width': 2.6,
+                    'line-color': isDark ? '#475569' : '#94a3b8',
+                    'curve-style': 'bezier',
+                    'overlay-opacity': 0,
+                    'transition-property': 'line-color, width',
+                    'transition-duration': '0.16s'
+                }
+            },
+            {
+                selector: 'edge.edge-selected',
+                style: {
+                    'line-color': '#dc2626',
+                    'width': 4,
+                    'overlay-color': '#dc2626',
+                    'overlay-padding': 5,
+                    'overlay-opacity': 0.16
+                }
+            },
+            {
+                selector: 'edge.edge-tree',
+                style: {
+                    'line-color': '#10b981',
+                    'width': 4,
+                    'line-style': 'solid'
+                }
+            },
+            {
+                selector: 'edge.edge-cycle',
+                style: {
+                    'line-color': '#f59e0b',
+                    'width': 3.2,
+                    'line-style': 'dashed'
+                }
+            },
+            {
+                selector: 'edge.edge-active',
+                style: {
+                    'width': 5.2,
+                    'overlay-opacity': 0
+                }
             }
-        },
+        ];
+    }
 
-        {
-            selector: 'edge',
-            style: {
-                'width': 3,
-                'line-color': '#666',
-                'target-arrow-color': '#ccc',
-                "curve-style": "bezier"
+    const cy = cytoscape({
+        container: dom.cyContainer,
+        elements: [],
+        style: buildCyStyle('light'),
+        minZoom: 0.35,
+        maxZoom: 2.5,
+        wheelSensitivity: 0.25,
+        selectionType: 'single'
+    });
+
+    // Impede o menu nativo do navegador sobre a lousa para o botão direito nos nós funcionar limpo
+    dom.cyContainer.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+    });
+
+    // =========================================================================
+    // Renderização Matemática (KaTeX / Latin Modern Math) e Utilitários de UI
+    // =========================================================================
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function renderMath(tex, fallback) {
+        if (window.katex && typeof window.katex.renderToString === 'function') {
+            try {
+                return window.katex.renderToString(tex, {
+                    throwOnError: false,
+                    displayMode: false
+                });
+            } catch (_) {
+                // Usa fallback se houver erro
             }
         }
-    ],
-
-    layout: {
-        name: 'grid',
-        rows: 1
+        return escapeHtml(fallback !== undefined ? fallback : tex);
     }
 
-})
-
-cy.on('tap', function (event) {
-    displayOptionsNodeOff(false)
-    let evtTarget = event.target
-    if (evtTarget === cy) {
-        cy.add({
-            group: 'nodes',
-            data: {
-                id: String(contNode),
-                weight: 1
-            },
-            position: { x: event.position.x, y: event.position.y }
-        })
-        contNode++
-        nodeLink = false
+    function formatMathText(text) {
+        // Suporta $formula$ (KaTeX) e `codigo` (JetBrains Mono)
+        const parts = String(text).split(/(\$[^$]+\$|`[^`]+`)/g);
+        return parts.map((part) => {
+            if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+                const tex = part.slice(1, -1);
+                return renderMath(tex, tex);
+            }
+            if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+                return `<code class="inline-code">${escapeHtml(part.slice(1, -1))}</code>`;
+            }
+            return escapeHtml(part);
+        }).join('');
     }
-})
 
-cy.on('tap', 'node', function (evt) {
-    displayOptionsNodeOff(false)
-    let node = evt.target
-    if (!tapNode && node.id() == antRemove) {
-        cy.remove(String("#" + node.id()))
-        tapNode = true
-        nodeLink = false
-    } else if (nodeLink) {
+    function renderAlgoFormulas(algo) {
+        const items = ALGO_FORMULAS[algo] || [];
+        dom.algoFormulaBar.innerHTML = items.map((item) => `
+            <span class="formula-chip">
+                <span>${escapeHtml(item.label)}:</span>
+                ${renderMath(item.tex, item.fallback)}
+            </span>
+        `).join('');
+    }
+
+    function renderStaticMath() {
+        if (dom.emptyMathBadge) {
+            dom.emptyMathBadge.innerHTML = renderMath('G = (V, E)', 'G = (V, E)');
+        }
+        renderAlgoFormulas(selectedAlgo);
+        if (matrizEstado.length > 0) {
+            renderStep(currentStep);
+        }
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+        dom.toast.textContent = message;
+        dom.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            dom.toast.hidden = true;
+        }, 2400);
+    }
+
+    function getSortedNodeIds() {
+        return cy.nodes().map((n) => n.id()).sort((a, b) => Number(a) - Number(b));
+    }
+
+    function findEdgeId(u, v) {
+        const uStr = String(u);
+        const vStr = String(v);
+        const found = cy.edges().filter((edge) => {
+            const s = edge.source().id();
+            const t = edge.target().id();
+            return (s === uStr && t === vStr) || (s === vStr && t === uStr);
+        });
+        return found.length > 0 ? found[0].id() : null;
+    }
+
+    function makeListaAdj() {
+        const adj = {};
+        const nodeIds = getSortedNodeIds();
+
+        nodeIds.forEach((id) => {
+            adj[id] = [];
+        });
+
+        cy.edges().forEach((edge) => {
+            const s = edge.source().id();
+            const t = edge.target().id();
+            if (adj[s] && !adj[s].includes(t)) adj[s].push(t);
+            if (adj[t] && !adj[t].includes(s)) adj[t].push(s);
+        });
+
+        nodeIds.forEach((id) => {
+            adj[id].sort((a, b) => Number(a) - Number(b));
+        });
+
+        return { adj, nodeIds };
+    }
+
+    function clearSelection() {
+        if (selectedNodeId !== null) {
+            cy.$id(selectedNodeId).removeClass('selected-link');
+            selectedNodeId = null;
+        }
+        if (selectedEdgeId !== null) {
+            cy.$id(selectedEdgeId).removeClass('edge-selected');
+            selectedEdgeId = null;
+        }
+        updateStatusBar();
+    }
+
+    function updateStatusBar() {
+        dom.statusPill.classList.remove('is-linking', 'is-deleting');
+
+        if (selectedNodeId !== null) {
+            dom.statusPill.classList.add('is-linking');
+            dom.statusText.textContent = `Nó ${selectedNodeId} selecionado · Clique em outro nó para conectar, ou novamente em ${selectedNodeId} para excluir`;
+            dom.btnCancelSelection.hidden = false;
+        } else if (selectedEdgeId !== null) {
+            const edge = cy.$id(selectedEdgeId);
+            const label = edge.length ? `(${edge.source().id()}–${edge.target().id()})` : '';
+            dom.statusPill.classList.add('is-deleting');
+            dom.statusText.textContent = `Aresta ${label} selecionada · Clique novamente para excluir`;
+            dom.btnCancelSelection.hidden = false;
+        } else {
+            dom.statusText.textContent = '1 clique na tela: criar nó · Clique A → B: aresta · 2 cliques: excluir';
+            dom.btnCancelSelection.hidden = true;
+        }
+    }
+
+    function syncGraphUI() {
+        const nodeIds = getSortedNodeIds();
+        const edgeCount = cy.edges().length;
+
+        dom.emptyState.hidden = nodeIds.length > 0;
+        dom.graphStats.textContent = `${nodeIds.length} ${nodeIds.length === 1 ? 'nó' : 'nós'} · ${edgeCount} ${edgeCount === 1 ? 'aresta' : 'arestas'}`;
+
+        // Atualiza o seletor de nó inicial preservando a escolha atual se ainda existir
+        const previousVal = dom.nodeSelect.value;
+        dom.nodeSelect.innerHTML = '';
+
+        if (nodeIds.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'Nenhum nó na lousa';
+            dom.nodeSelect.appendChild(opt);
+            dom.nodeSelect.disabled = true;
+            dom.btnRunAlgo.disabled = true;
+        } else {
+            nodeIds.forEach((id) => {
+                const opt = document.createElement('option');
+                opt.value = id;
+                opt.textContent = `Nó ${id}`;
+                dom.nodeSelect.appendChild(opt);
+            });
+            dom.nodeSelect.disabled = false;
+            dom.btnRunAlgo.disabled = false;
+
+            if (previousVal && nodeIds.includes(previousVal)) {
+                dom.nodeSelect.value = previousVal;
+            } else {
+                dom.nodeSelect.value = nodeIds[0];
+            }
+        }
+    }
+
+    function updateZoomLabel() {
+        dom.zoomLevel.textContent = `${Math.round(cy.zoom() * 100)}%`;
+    }
+
+    function closeContextMenu() {
+        dom.contextMenu.hidden = true;
+        contextNodeId = null;
+    }
+
+    function closePopovers() {
+        dom.presetsMenu.hidden = true;
+        dom.btnPresets.setAttribute('aria-expanded', 'false');
+        dom.helpPopover.hidden = true;
+        dom.btnHelp.setAttribute('aria-expanded', 'false');
+        dom.btnHelp.classList.remove('is-active');
+    }
+
+    function invalidateSimulationIfRunning() {
+        if (matrizEstado.length > 0) {
+            stopAutoPlay();
+            matrizEstado = [];
+            currentStep = 0;
+            clearAlgorithmClasses();
+            dom.algoResults.hidden = true;
+            dom.algoEmptyHint.hidden = false;
+            dom.sidebarActiveDot.hidden = true;
+        }
+    }
+
+    // =========================================================================
+    // Interações da Lousa Digital (Preservando os gestos originais do SGD)
+    // =========================================================================
+
+    // 1 clique na área vazia da tela -> cria nó
+    cy.on('tap', function (event) {
+        closeContextMenu();
+        closePopovers();
+
+        if (event.target === cy) {
+            if (selectedNodeId !== null || selectedEdgeId !== null) {
+                // Se havia uma seleção ativa e o usuário clicou fora, cria o nó e limpa a seleção
+                clearSelection();
+            }
+            invalidateSimulationIfRunning();
+
+            const id = String(contNode);
+            cy.add({
+                group: 'nodes',
+                data: { id: id, customColor: 'default' },
+                position: { x: event.position.x, y: event.position.y }
+            });
+            contNode++;
+            syncGraphUI();
+        }
+    });
+
+    // Clique em nó:
+    // - 1º clique seleciona nó A
+    // - 2º clique no mesmo nó A -> deleta nó A
+    // - 2º clique em outro nó B -> cria aresta A–B
+    cy.on('tap', 'node', function (evt) {
+        closeContextMenu();
+        closePopovers();
+
+        const node = evt.target;
+        const clickedId = node.id();
+
+        if (selectedEdgeId !== null) {
+            cy.$id(selectedEdgeId).removeClass('edge-selected');
+            selectedEdgeId = null;
+        }
+
+        if (selectedNodeId === null) {
+            selectedNodeId = clickedId;
+            node.addClass('selected-link');
+            updateStatusBar();
+            return;
+        }
+
+        if (selectedNodeId === clickedId) {
+            // 2 cliques consecutivos no mesmo nó -> deleta nó
+            invalidateSimulationIfRunning();
+            cy.remove(node);
+            selectedNodeId = null;
+            updateStatusBar();
+            syncGraphUI();
+            return;
+        }
+
+        // 1 clique no nó A + 1 clique no nó B -> cria aresta
+        const existingEdge = findEdgeId(selectedNodeId, clickedId);
+        if (existingEdge) {
+            showToast(`Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`);
+            clearSelection();
+            return;
+        }
+
+        invalidateSimulationIfRunning();
+        const edgeId = `e-${selectedNodeId}-${clickedId}`;
         cy.add({
             group: 'edges',
-            data: { id: String(ant) + String(node.id()), source: String(ant), target: String(node.id()) }
-        })
-        nodeLink = false
-        tapNode = true
-    } else {
-        ant = String(node.id())
-        nodeLink = true
-        antRemove = node.id()
-        tapNode = false
-    }
-})
+            data: { id: edgeId, source: selectedNodeId, target: clickedId }
+        });
 
-cy.on('tap', 'edge', function (evt) {
-    displayOptionsNodeOff(false)
-    let edge = evt.target
-    if (tapEdge) {
-        antRemove = edge.id()
-        tapEdge = false
-    } else if (!tapEdge && edge.id() == antRemove) {
-        cy.remove(String("#" + edge.id()))
-        tapEdge = true
-    }
-    console.log(edge.id())
-})
+        clearSelection();
+        syncGraphUI();
+    });
 
-function exportPng() {
-    displayOptionsNodeOff(false)
-    let png64 = cy.png('graph.png')
-    document.location.href = png64.replace("image/png", "image/octet-stream")
-}
+    // 2 cliques na aresta -> deleta aresta
+    cy.on('tap', 'edge', function (evt) {
+        closeContextMenu();
+        closePopovers();
 
-function makeListaAdj() {
-    let G = []
+        const edge = evt.target;
+        const clickedEdgeId = edge.id();
 
-    cy.nodes().map(noDaTela => {
-        G[parseInt(noDaTela.data('id'))] = []
-    })
-
-
-    cy.edges().map(arestaDaTela => {
-        let source = parseInt(arestaDaTela.source().data('id'))
-        let target = parseInt(arestaDaTela.target().data('id'))
-        //let valorPeso =parseFloat( arestaDaTela.data('label'))
-
-        if (G[source] == undefined)
-            G[source] = []
-        G[source].push(target)
-        if (G[target] == undefined)
-            G[target] = []
-        G[target].push(source)
-    })
-
-    G.forEach(element => {
-        element.sort()
-    })
-
-    return G
-}
-
-cy.on("cxttap", "node", function (evt) {
-    let node = evt.target
-    idModify = node.id()
-    if (floatDiv) {
-        document.getElementById("click").click()
-        document.addEventListener('contextmenu', function onMouseUpdate(e) {
-            floatDiv = false
-            let x = e.pageX
-            let y = e.pageY
-            document.getElementById('optionsNode').style.top = String(y) + "px"
-            document.getElementById('optionsNode').style.left = String(x) + "px"
-            document.getElementById('optionsNode').style.display = 'block'
-        })
-    }
-})
-
-function displayOptionsNodeOff(optionAction) {
-    if (optionAction) {
-        let cor = document.getElementById('optionColor').value
-        cy.style().selector("#" + String(idModify)).style('background-color', String(cor)).update()
-    }
-    document.getElementById('optionsNode').style.display = 'none'
-    floatDiv = true
-}
-
-function resetColor() {
-    cy.edges().map(ele => {
-        ele.style({ "line-color": "#666" })
-    })
-}
-
-function estadosDFS(op) {
-    let estadoAnt = []
-    if (op && estado.valor < matrizEstado.length) {
-        estado.valor++
-        if (estado.valor > 1)
-            estadoAnt = matrizEstado[estado.valor - 1][4]
-    } else if (estado.valor > 0) {
-        estadoAnt = matrizEstado[estado.valor][4]
-        estado.valor--
-    }
-    if (estado.valor < matrizEstado.length) {
-        let table = document.getElementById('tableDFS');
-        table.innerHTML = ""
-        for (let i = 0; i < matrizEstado[estado.valor][0].length; i++) {
-            let linhaEstado = "<tr><td>" + i + "</td><td>" + matrizEstado[estado.valor][0][i] + "</td><td>" + matrizEstado[estado.valor][1][i] + "</td><td>" + matrizEstado[estado.valor][2][i] + "</td><td>" + matrizEstado[estado.valor][3][i] + "</td></tr>"
-            table.insertAdjacentHTML("beforeend", linhaEstado)
+        if (selectedNodeId !== null) {
+            cy.$id(selectedNodeId).removeClass('selected-link');
+            selectedNodeId = null;
         }
-        if (op)
-            coloreGrafo(matrizEstado[estado.valor][4])
-        else
-            coloreGrafo(estadoAnt, "#666")
-    }
-}
 
-function estadosBFS(op) {
-    let estadoAnt = []
-    if (op && estado.valor < matrizEstado.length) {
-        estado.valor++
-        if (estado.valor > 1)
-            estadoAnt = matrizEstado[estado.valor - 1][4]
-    } else if (estado.valor > 0) {
-        estadoAnt = matrizEstado[estado.valor][4]
-        estado.valor--
-    }
-    if (estado.valor < matrizEstado.length) {
-        let filaHTML = document.getElementById('fila');
-        filaHTML.innerHTML = ""
-        filaHTML.insertAdjacentHTML("beforeend", matrizEstado[estado.valor][3])
-        let table = document.getElementById('tableBFS');
-        table.innerHTML = ""
-        for (let i = 0; i < matrizEstado[estado.valor][0].length; i++) {
-            let linhaEstado = "<tr><td>" + i + "</td><td>" + matrizEstado[estado.valor][0][i] + "</td><td>" + matrizEstado[estado.valor][1][i] + "</td><td>" + matrizEstado[estado.valor][2][i] + "</td></tr>"
-            table.insertAdjacentHTML("beforeend", linhaEstado)
+        if (selectedEdgeId === clickedEdgeId) {
+            invalidateSimulationIfRunning();
+            cy.remove(edge);
+            selectedEdgeId = null;
+            updateStatusBar();
+            syncGraphUI();
+        } else {
+            if (selectedEdgeId !== null) {
+                cy.$id(selectedEdgeId).removeClass('edge-selected');
+            }
+            selectedEdgeId = clickedEdgeId;
+            edge.addClass('edge-selected');
+            updateStatusBar();
         }
-        if (op)
-            coloreGrafo(matrizEstado[estado.valor][4])
-        else
-            coloreGrafo(estadoAnt, "#666")
-    }
-}
+    });
 
-function coloreGrafo(vetor, corEst) {
-    if (corEst == undefined) {
-        vetor.forEach(ele => {
-            cy.$(ele[0]).style({ "line-color": ele[1] })
-        })
-    } else {
-        vetor.forEach(ele => {
-            cy.$(ele[0]).style({ "line-color": corEst })
-        })
+    // Botão direito no nó -> menu contextual flutuante (cor, nó inicial, excluir)
+    cy.on('cxttap', 'node', function (evt) {
+        closePopovers();
+        clearSelection();
+
+        const node = evt.target;
+        contextNodeId = node.id();
+        dom.contextNodeTitle.textContent = `Nó #${contextNodeId}`;
+
+        // Destaca a cor atual do nó
+        const currentColor = node.data('customColor') || 'default';
+        dom.colorSwatches.querySelectorAll('.swatch').forEach((btn) => {
+            btn.classList.toggle('is-selected', btn.dataset.color === currentColor);
+        });
+
+        // Posiciona próximo ao cursor sem sair da tela
+        const rendered = evt.renderedPosition || { x: 160, y: 160 };
+        const rect = dom.cyContainer.getBoundingClientRect();
+        const menuW = 224;
+        const menuH = 196;
+        const rawX = rect.left + rendered.x + 12;
+        const rawY = rect.top + rendered.y + 12;
+
+        const left = Math.max(12, Math.min(rawX, window.innerWidth - menuW - 12));
+        const top = Math.max(12, Math.min(rawY, window.innerHeight - menuH - 12));
+
+        dom.contextMenu.style.left = `${left}px`;
+        dom.contextMenu.style.top = `${top}px`;
+        dom.contextMenu.hidden = false;
+    });
+
+    cy.on('zoom', updateZoomLabel);
+
+    // =========================================================================
+    // Menu Contextual do Nó
+    // =========================================================================
+
+    const COLOR_CLASSES = ['color-blue', 'color-emerald', 'color-amber', 'color-red', 'color-violet'];
+
+    dom.colorSwatches.addEventListener('click', function (e) {
+        const btn = e.target.closest('.swatch');
+        if (!btn || contextNodeId === null) return;
+
+        const colorName = btn.dataset.color;
+        const node = cy.$id(contextNodeId);
+        if (node.length) {
+            node.removeClass(COLOR_CLASSES.join(' '));
+            if (colorName !== 'default') {
+                node.addClass(`color-${colorName}`);
+            }
+            node.data('customColor', colorName);
+        }
+        closeContextMenu();
+    });
+
+    dom.btnContextStart.addEventListener('click', function () {
+        if (contextNodeId === null) return;
+        const targetId = contextNodeId;
+        closeContextMenu();
+        syncGraphUI();
+        dom.nodeSelect.value = targetId;
+        openSidebar();
+        showToast(`Nó ${targetId} definido como inicial.`);
+    });
+
+    dom.btnContextDelete.addEventListener('click', function () {
+        if (contextNodeId === null) return;
+        const node = cy.$id(contextNodeId);
+        closeContextMenu();
+        if (node.length) {
+            invalidateSimulationIfRunning();
+            cy.remove(node);
+            syncGraphUI();
+        }
+    });
+
+    dom.btnCloseContext.addEventListener('click', closeContextMenu);
+
+    // =========================================================================
+    // Painel de Algoritmos e Renderização dos Estados (Ant / Prox)
+    // =========================================================================
+
+    function syncViewportAfterLayoutChange() {
+        setTimeout(() => {
+            cy.resize();
+            if (cy.elements().length > 0) {
+                cy.fit(cy.elements(), 84);
+                if (cy.zoom() > 1.15) {
+                    cy.zoom(1.1);
+                    cy.center(cy.elements());
+                }
+                updateZoomLabel();
+            }
+        }, 210);
     }
-}
+
+    function openSidebar() {
+        dom.algoSidebar.hidden = false;
+        dom.body.classList.add('sidebar-open');
+        dom.btnToggleSidebar.setAttribute('aria-expanded', 'true');
+        dom.btnToggleSidebar.hidden = true;
+        syncViewportAfterLayoutChange();
+    }
+
+    function closeSidebar() {
+        dom.algoSidebar.hidden = true;
+        dom.body.classList.remove('sidebar-open');
+        dom.btnToggleSidebar.setAttribute('aria-expanded', 'false');
+        dom.btnToggleSidebar.hidden = false;
+        syncViewportAfterLayoutChange();
+    }
+
+    function selectAlgorithm(algo) {
+        selectedAlgo = algo;
+        dom.segmentBtns.forEach((btn) => {
+            const active = btn.dataset.algo === algo;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        dom.algoHint.textContent = ALGO_DESCRIPTIONS[algo];
+        renderAlgoFormulas(algo);
+    }
+
+    function clearAlgorithmClasses() {
+        cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active');
+        cy.edges().removeClass('edge-tree edge-cycle edge-active');
+    }
+
+    function stopAutoPlay() {
+        if (playTimer !== null) {
+            clearInterval(playTimer);
+            playTimer = null;
+        }
+        dom.iconPlay.classList.remove('is-hidden');
+        dom.iconPause.classList.add('is-hidden');
+        dom.btnStepPlay.setAttribute('aria-label', 'Reproduzir');
+    }
+
+    function toggleAutoPlay() {
+        if (matrizEstado.length === 0) return;
+
+        if (playTimer !== null) {
+            stopAutoPlay();
+            return;
+        }
+
+        if (currentStep >= matrizEstado.length - 1) {
+            renderStep(0);
+        }
+
+        dom.iconPlay.classList.add('is-hidden');
+        dom.iconPause.classList.remove('is-hidden');
+        dom.btnStepPlay.setAttribute('aria-label', 'Pausar');
+
+        playTimer = setInterval(() => {
+            if (currentStep < matrizEstado.length - 1) {
+                renderStep(currentStep + 1);
+            } else {
+                stopAutoPlay();
+            }
+        }, PLAY_SPEEDS[playSpeedIndex].ms);
+    }
+
+    function renderStep(index) {
+        if (!matrizEstado.length) return;
+        const clamped = Math.max(0, Math.min(index, matrizEstado.length - 1));
+        currentStep = clamped;
+
+        const snap = matrizEstado[clamped];
+        const totalLast = matrizEstado.length - 1;
+
+        // 1. Atualiza cabeçalho, slider e botões Ant / Prox
+        dom.algoRunningTag.textContent = snap.algorithm;
+        dom.stepBadge.textContent = `Passo ${clamped} / ${totalLast}`;
+        dom.stepSlider.max = String(totalLast);
+        dom.stepSlider.value = String(clamped);
+
+        dom.btnStepFirst.disabled = clamped === 0;
+        dom.btnStepPrev.disabled = clamped === 0;
+        dom.btnStepNext.disabled = clamped === totalLast;
+        dom.btnStepLast.disabled = clamped === totalLast;
+
+        // 2. Explicação textual do passo (com fórmulas KaTeX e códigos em JetBrains Mono)
+        dom.stepDescription.innerHTML = formatMathText(snap.description);
+
+        // 3. Estrutura auxiliar (Fila BFS ou Pilha DFS)
+        if (snap.algorithm === 'BFS') {
+            dom.dsLabel.textContent = 'Fila (Queue)';
+            dom.dsOrderHint.textContent = 'frente → fim';
+        } else {
+            dom.dsLabel.textContent = 'Pilha de chamadas (Stack)';
+            dom.dsOrderHint.textContent = 'base → topo';
+        }
+
+        dom.dsItems.innerHTML = '';
+        if (snap.queueOrStack.length === 0) {
+            const emptySpan = document.createElement('span');
+            emptySpan.className = 'ds-empty';
+            emptySpan.textContent = 'Vazia';
+            dom.dsItems.appendChild(emptySpan);
+        } else {
+            snap.queueOrStack.forEach((id, idx) => {
+                const chip = document.createElement('span');
+                const isHighlight = snap.algorithm === 'BFS'
+                    ? idx === 0
+                    : idx === snap.queueOrStack.length - 1;
+                chip.className = 'ds-chip' + (isHighlight ? ' is-head' : '');
+                chip.textContent = id;
+                dom.dsItems.appendChild(chip);
+            });
+        }
+
+        // 4. Tabela CLRS de estados (notação matemática em Latin Modern Math via KaTeX)
+        if (snap.algorithm === 'BFS') {
+            dom.tableHead.innerHTML = `<tr>
+                <th class="math-th">${renderMath('v', 'v')}</th>
+                <th>Cor</th>
+                <th class="math-th">${renderMath('\\pi[v]', 'π[v]')}</th>
+                <th class="math-th">${renderMath('d[v]', 'd[v]')}</th>
+            </tr>`;
+        } else {
+            dom.tableHead.innerHTML = `<tr>
+                <th class="math-th">${renderMath('v', 'v')}</th>
+                <th>Cor</th>
+                <th class="math-th">${renderMath('\\pi[v]', 'π[v]')}</th>
+                <th class="math-th">${renderMath('d[v]', 'd[v]')}</th>
+                <th class="math-th">${renderMath('f[v]', 'f[v]')}</th>
+            </tr>`;
+        }
+
+        const emptyMath = renderMath('\\varnothing', '∅');
+        const infMath = renderMath('\\infty', '∞');
+
+        dom.tableBody.innerHTML = '';
+        snap.nodeIds.forEach((id) => {
+            const tr = document.createElement('tr');
+            if (snap.changedNodes.includes(id)) {
+                tr.classList.add('is-changed');
+            }
+
+            const corVal = snap.cor[id];
+            const corClass = `badge-${corVal.toLowerCase()}`;
+            const piVal = snap.pi[id] === null ? emptyMath : escapeHtml(snap.pi[id]);
+
+            if (snap.algorithm === 'BFS') {
+                const dVal = snap.d[id] === null ? infMath : escapeHtml(snap.d[id]);
+                tr.innerHTML = `
+                    <td><strong>${escapeHtml(id)}</strong></td>
+                    <td><span class="color-badge ${corClass}">${corVal}</span></td>
+                    <td>${piVal}</td>
+                    <td>${dVal}</td>
+                `;
+            } else {
+                const dVal = snap.d[id] === null ? '—' : escapeHtml(snap.d[id]);
+                const fVal = snap.f[id] === null ? '—' : escapeHtml(snap.f[id]);
+                tr.innerHTML = `
+                    <td><strong>${escapeHtml(id)}</strong></td>
+                    <td><span class="color-badge ${corClass}">${corVal}</span></td>
+                    <td>${piVal}</td>
+                    <td>${dVal}</td>
+                    <td>${fVal}</td>
+                `;
+            }
+            dom.tableBody.appendChild(tr);
+        });
+
+        // 5. Pinta o grafo de forma determinística conforme o snapshot atual
+        clearAlgorithmClasses();
+
+        snap.nodeIds.forEach((id) => {
+            const node = cy.$id(id);
+            if (!node.length) return;
+            const c = snap.cor[id];
+            if (c === 'Branco') node.addClass('algo-branco');
+            else if (c === 'Cinza') node.addClass('algo-cinza');
+            else if (c === 'Preto') node.addClass('algo-preto');
+
+            if (snap.activeNode === id) {
+                node.addClass('algo-active');
+            }
+        });
+
+        Object.keys(snap.edgeStates).forEach((edgeId) => {
+            const edge = cy.$id(edgeId);
+            if (!edge.length) return;
+            const kind = snap.edgeStates[edgeId];
+            edge.addClass(kind === 'tree' ? 'edge-tree' : 'edge-cycle');
+        });
+
+        if (snap.activeEdge) {
+            cy.$id(snap.activeEdge).addClass('edge-active');
+        }
+    }
+
+    function runSelectedAlgorithm() {
+        clearSelection();
+        stopAutoPlay();
+
+        const { adj, nodeIds } = makeListaAdj();
+        if (nodeIds.length === 0) {
+            showToast('Crie pelo menos um nó na lousa antes de executar.');
+            return;
+        }
+
+        const startId = dom.nodeSelect.value;
+        if (!startId || !nodeIds.includes(startId)) {
+            showToast('Selecione um nó inicial válido.');
+            return;
+        }
+
+        matrizEstado = selectedAlgo === 'BFS'
+            ? executarBFS(adj, nodeIds, startId, findEdgeId)
+            : executarDFS(adj, nodeIds, startId, findEdgeId);
+
+        dom.algoEmptyHint.hidden = true;
+        dom.algoResults.hidden = false;
+        dom.sidebarActiveDot.hidden = false;
+
+        renderStep(0);
+    }
+
+    function resetVisual() {
+        stopAutoPlay();
+        matrizEstado = [];
+        currentStep = 0;
+        clearAlgorithmClasses();
+        clearSelection();
+        dom.algoResults.hidden = true;
+        dom.algoEmptyHint.hidden = false;
+        dom.sidebarActiveDot.hidden = true;
+        showToast('Visual do grafo restaurado.');
+    }
+
+    // =========================================================================
+    // Grafos de Exemplo (Presets)
+    // =========================================================================
+
+    const PRESETS = {
+        classic: {
+            label: 'Grafo Clássico',
+            nodes: [
+                { id: '0', x: 240, y: 140 },
+                { id: '1', x: 120, y: 260 },
+                { id: '2', x: 360, y: 260 },
+                { id: '3', x: 60, y: 390 },
+                { id: '4', x: 200, y: 390 },
+                { id: '5', x: 340, y: 390 },
+                { id: '6', x: 460, y: 390 }
+            ],
+            edges: [
+                ['0', '1'], ['0', '2'], ['1', '3'], ['1', '4'],
+                ['2', '4'], ['2', '5'], ['2', '6'], ['4', '5']
+            ]
+        },
+        tree: {
+            label: 'Árvore Binária',
+            nodes: [
+                { id: '0', x: 320, y: 110 },
+                { id: '1', x: 180, y: 220 },
+                { id: '2', x: 460, y: 220 },
+                { id: '3', x: 110, y: 340 },
+                { id: '4', x: 250, y: 340 },
+                { id: '5', x: 390, y: 340 },
+                { id: '6', x: 530, y: 340 }
+            ],
+            edges: [
+                ['0', '1'], ['0', '2'], ['1', '3'], ['1', '4'], ['2', '5'], ['2', '6']
+            ]
+        },
+        disconnected: {
+            label: 'Componentes Desconexos',
+            nodes: [
+                { id: '0', x: 150, y: 180 },
+                { id: '1', x: 70, y: 310 },
+                { id: '2', x: 230, y: 310 },
+                { id: '3', x: 420, y: 180 },
+                { id: '4', x: 360, y: 310 },
+                { id: '5', x: 480, y: 310 }
+            ],
+            edges: [
+                ['0', '1'], ['0', '2'], ['1', '2'],
+                ['3', '4'], ['4', '5']
+            ]
+        },
+        grid: {
+            label: 'Grade 3×3',
+            nodes: [
+                { id: '0', x: 160, y: 140 }, { id: '1', x: 290, y: 140 }, { id: '2', x: 420, y: 140 },
+                { id: '3', x: 160, y: 260 }, { id: '4', x: 290, y: 260 }, { id: '5', x: 420, y: 260 },
+                { id: '6', x: 160, y: 380 }, { id: '7', x: 290, y: 380 }, { id: '8', x: 420, y: 380 }
+            ],
+            edges: [
+                ['0', '1'], ['1', '2'],
+                ['3', '4'], ['4', '5'],
+                ['6', '7'], ['7', '8'],
+                ['0', '3'], ['3', '6'],
+                ['1', '4'], ['4', '7'],
+                ['2', '5'], ['5', '8']
+            ]
+        },
+        p4Reducible: {
+            label: 'P₄-Redutível',
+            // (P4 ∪ P4) ⋈ K1: vértice universal 0 ligado a dois P4 induzidos disjuntos (1-2-3-4 e 5-6-7-8)
+            nodes: [
+                { id: '0', x: 360, y: 90, color: 'violet' },
+                { id: '1', x: 80, y: 260, color: 'blue' },
+                { id: '2', x: 165, y: 350, color: 'blue' },
+                { id: '3', x: 250, y: 260, color: 'blue' },
+                { id: '4', x: 310, y: 350, color: 'blue' },
+                { id: '5', x: 410, y: 350, color: 'emerald' },
+                { id: '6', x: 470, y: 260, color: 'emerald' },
+                { id: '7', x: 555, y: 350, color: 'emerald' },
+                { id: '8', x: 640, y: 260, color: 'emerald' }
+            ],
+            edges: [
+                ['1', '2'], ['2', '3'], ['3', '4'],
+                ['5', '6'], ['6', '7'], ['7', '8'],
+                ['0', '1'], ['0', '2'], ['0', '3'], ['0', '4'],
+                ['0', '5'], ['0', '6'], ['0', '7'], ['0', '8']
+            ]
+        },
+        p4SparseSpider: {
+            label: 'P₄-Esparso (Aranha)',
+            // Aranha fina (R, K, S):
+            // R = {0..5} cabeça cografo P3 ∪ P3 (0-1-2 e 3-4-5) com |R| = 6 > 5 e 0 P4 induzidos
+            // K = {6, 7, 8} corpo (clique K3), totalmente adjacente a R
+            // S = {9, 10, 11} pernas (conjunto independente), emparelhamento perfeito com K
+            nodes: [
+                { id: '0', x: 95, y: 155, color: 'blue' },
+                { id: '1', x: 205, y: 55, color: 'blue' },
+                { id: '2', x: 295, y: 155, color: 'blue' },
+                { id: '3', x: 425, y: 155, color: 'blue' },
+                { id: '4', x: 515, y: 55, color: 'blue' },
+                { id: '5', x: 625, y: 155, color: 'blue' },
+                { id: '6', x: 195, y: 325, color: 'amber' },
+                { id: '7', x: 360, y: 380, color: 'amber' },
+                { id: '8', x: 525, y: 325, color: 'amber' },
+                { id: '9', x: 135, y: 485, color: 'emerald' },
+                { id: '10', x: 360, y: 520, color: 'emerald' },
+                { id: '11', x: 585, y: 485, color: 'emerald' }
+            ],
+            edges: [
+                // Cabeça cografo R = P3 ∪ P3 (6 vértices, 0 P4 induzidos)
+                ['0', '1'], ['1', '2'],
+                ['3', '4'], ['4', '5'],
+                // Corpo K (clique K3)
+                ['6', '7'], ['7', '8'], ['6', '8'],
+                // Pernas S (emparelhamento fino S-K)
+                ['6', '9'], ['7', '10'], ['8', '11'],
+                // Junção completa R ⋈ K
+                ['0', '6'], ['0', '7'], ['0', '8'],
+                ['1', '6'], ['1', '7'], ['1', '8'],
+                ['2', '6'], ['2', '7'], ['2', '8'],
+                ['3', '6'], ['3', '7'], ['3', '8'],
+                ['4', '6'], ['4', '7'], ['4', '8'],
+                ['5', '6'], ['5', '7'], ['5', '8']
+            ]
+        }
+    };
+
+    function loadPreset(presetKey) {
+        const preset = PRESETS[presetKey];
+        if (!preset) return;
+
+        invalidateSimulationIfRunning();
+        clearSelection();
+        closeContextMenu();
+        closePopovers();
+
+        cy.elements().remove();
+
+        const elements = [];
+        preset.nodes.forEach((n) => {
+            const color = n.color || 'default';
+            elements.push({
+                group: 'nodes',
+                data: { id: n.id, customColor: color },
+                classes: color !== 'default' ? `color-${color}` : '',
+                position: { x: n.x, y: n.y }
+            });
+        });
+        preset.edges.forEach(([s, t]) => {
+            elements.push({
+                group: 'edges',
+                data: { id: `e-${s}-${t}`, source: s, target: t }
+            });
+        });
+
+        cy.add(elements);
+        contNode = preset.nodes.length;
+
+        // Centraliza com folga para o painel lateral e barras flutuantes
+        cy.fit(cy.elements(), 110);
+        if (cy.zoom() > 1.2) {
+            cy.zoom(1.1);
+            cy.center(cy.elements());
+        }
+        updateZoomLabel();
+        syncGraphUI();
+        showToast(`${preset.label} carregado na lousa.`);
+    }
+
+    // =========================================================================
+    // Exportação PNG e Alternância de Tema
+    // =========================================================================
+
+    function exportPng() {
+        closeContextMenu();
+        closePopovers();
+
+        if (cy.nodes().length === 0) {
+            showToast('Adicione nós na lousa antes de exportar.');
+            return;
+        }
+
+        const isDark = dom.body.dataset.theme === 'dark';
+        const pngDataUrl = cy.png({
+            full: true,
+            scale: 2,
+            bg: isDark ? '#0b1120' : '#f8fafc'
+        });
+
+        const link = document.createElement('a');
+        link.href = pngDataUrl;
+        link.download = 'sgd-grafo.png';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('Imagem PNG exportada!');
+    }
+
+    function applyTheme(theme) {
+        dom.body.dataset.theme = theme;
+        const isDark = theme === 'dark';
+        dom.iconMoon.classList.toggle('is-hidden', isDark);
+        dom.iconSun.classList.toggle('is-hidden', !isDark);
+        cy.style(buildCyStyle(theme));
+        try {
+            localStorage.setItem('sgd-theme', theme);
+        } catch (_) {
+            // Ignora restrições de armazenamento
+        }
+    }
+
+    // =========================================================================
+    // Event Listeners de UI e Atalhos de Teclado
+    // =========================================================================
+
+    dom.btnLoadDemo.addEventListener('click', () => loadPreset('classic'));
+
+    dom.btnPresets.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const willOpen = dom.presetsMenu.hidden;
+        closePopovers();
+        dom.presetsMenu.hidden = !willOpen;
+        dom.btnPresets.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    dom.presetsMenu.addEventListener('click', function (e) {
+        const item = e.target.closest('[data-preset]');
+        if (item) {
+            loadPreset(item.dataset.preset);
+        }
+    });
+
+    dom.btnClear.addEventListener('click', function () {
+        closePopovers();
+        closeContextMenu();
+        if (cy.nodes().length === 0) return;
+
+        invalidateSimulationIfRunning();
+        clearSelection();
+        cy.elements().remove();
+        contNode = 0;
+        syncGraphUI();
+        showToast('Lousa limpa.');
+    });
+
+    dom.btnExport.addEventListener('click', exportPng);
+
+    dom.btnTheme.addEventListener('click', function () {
+        const nextTheme = dom.body.dataset.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(nextTheme);
+    });
+
+    dom.btnHelp.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const willOpen = dom.helpPopover.hidden;
+        closePopovers();
+        dom.helpPopover.hidden = !willOpen;
+        dom.btnHelp.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        dom.btnHelp.classList.toggle('is-active', willOpen);
+    });
+
+    dom.btnCloseHelp.addEventListener('click', closePopovers);
+
+    dom.btnToggleSidebar.addEventListener('click', openSidebar);
+    dom.btnCloseSidebar.addEventListener('click', closeSidebar);
+
+    dom.segmentBtns.forEach((btn) => {
+        btn.addEventListener('click', () => selectAlgorithm(btn.dataset.algo));
+    });
+
+    dom.btnRunAlgo.addEventListener('click', runSelectedAlgorithm);
+    dom.btnResetColor.addEventListener('click', resetVisual);
+
+    dom.btnStepFirst.addEventListener('click', () => {
+        stopAutoPlay();
+        renderStep(0);
+    });
+    dom.btnStepPrev.addEventListener('click', () => {
+        stopAutoPlay();
+        renderStep(currentStep - 1);
+    });
+    dom.btnStepNext.addEventListener('click', () => {
+        stopAutoPlay();
+        renderStep(currentStep + 1);
+    });
+    dom.btnStepLast.addEventListener('click', () => {
+        stopAutoPlay();
+        renderStep(matrizEstado.length - 1);
+    });
+    dom.btnStepPlay.addEventListener('click', toggleAutoPlay);
+
+    dom.btnPlaySpeed.addEventListener('click', function () {
+        playSpeedIndex = (playSpeedIndex + 1) % PLAY_SPEEDS.length;
+        dom.btnPlaySpeed.textContent = PLAY_SPEEDS[playSpeedIndex].label;
+        if (playTimer !== null) {
+            stopAutoPlay();
+            toggleAutoPlay();
+        }
+    });
+
+    dom.stepSlider.addEventListener('input', function () {
+        stopAutoPlay();
+        renderStep(Number(dom.stepSlider.value));
+    });
+
+    dom.btnZoomIn.addEventListener('click', () => {
+        cy.zoom({
+            level: Math.min(cy.maxZoom(), cy.zoom() * 1.2),
+            renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
+        });
+    });
+
+    dom.btnZoomOut.addEventListener('click', () => {
+        cy.zoom({
+            level: Math.max(cy.minZoom(), cy.zoom() / 1.2),
+            renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
+        });
+    });
+
+    dom.btnZoomFit.addEventListener('click', () => {
+        if (cy.elements().length > 0) {
+            cy.fit(cy.elements(), 96);
+        } else {
+            cy.zoom(1);
+            cy.pan({ x: 0, y: 0 });
+        }
+        updateZoomLabel();
+    });
+
+    dom.btnCancelSelection.addEventListener('click', clearSelection);
+
+    // Fecha menus ao clicar fora
+    document.addEventListener('click', function (e) {
+        if (!e.target.closest('.dropdown-wrap') && !e.target.closest('#help-popover') && !e.target.closest('#btn-help')) {
+            closePopovers();
+        }
+        if (!e.target.closest('#optionsNode')) {
+            closeContextMenu();
+        }
+    });
+
+    // Atalhos de teclado
+    document.addEventListener('keydown', function (e) {
+        if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+        if (e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+        if (e.key === 'Escape') {
+            clearSelection();
+            closeContextMenu();
+            closePopovers();
+        } else if (e.key === 'ArrowRight' && matrizEstado.length > 0) {
+            e.preventDefault();
+            stopAutoPlay();
+            renderStep(currentStep + 1);
+        } else if (e.key === 'ArrowLeft' && matrizEstado.length > 0) {
+            e.preventDefault();
+            stopAutoPlay();
+            renderStep(currentStep - 1);
+        } else if (e.key === ' ' && matrizEstado.length > 0) {
+            e.preventDefault();
+            toggleAutoPlay();
+        }
+    });
+
+    // Inicialização
+    try {
+        const savedTheme = localStorage.getItem('sgd-theme');
+        if (savedTheme === 'dark' || savedTheme === 'light') {
+            applyTheme(savedTheme);
+        }
+    } catch (_) {
+        // Ignora
+    }
+
+    syncGraphUI();
+    updateStatusBar();
+    updateZoomLabel();
+    renderStaticMath();
+    window.addEventListener('load', renderStaticMath);
+})();
