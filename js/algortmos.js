@@ -87,8 +87,11 @@ function executarBFS(adj, nodeIds, startId, findEdgeId) {
                 );
             } else if (cor[w] === 'Cinza' && pi[v] !== w && edgeId && !edgeStates[edgeId]) {
                 edgeStates[edgeId] = 'cycle';
+                const loopMsg = w === v
+                    ? `Explorando \`${v}\`: laço $(${v}, ${v})$ detectado (ciclo de comprimento 1).`
+                    : `Explorando \`${v}\`: vizinho \`${w}\` já está na fila (Cinza) — aresta $(${v}, ${w})$ forma ciclo/cruzamento.`;
                 pushSnapshot(
-                    `Explorando \`${v}\`: vizinho \`${w}\` já está na fila (Cinza) — aresta $(${v}, ${w})$ forma ciclo/cruzamento.`,
+                    loopMsg,
                     v,
                     [],
                     edgeId
@@ -206,8 +209,11 @@ function executarDFS(adj, nodeIds, startId, findEdgeId) {
                 visitar(w, v, edgeId);
             } else if (w !== parent && cor[w] === 'Cinza' && edgeId && !edgeStates[edgeId]) {
                 edgeStates[edgeId] = 'cycle';
+                const loopMsg = w === v
+                    ? `Nó \`${v}\` possui laço $(${v}, ${v})$ — aresta de retorno (ciclo de comprimento 1).`
+                    : `Nó \`${v}\` encontrou ancestral \`${w}\` ativo (Cinza) — aresta $(${v}, ${w})$ é de retorno (ciclo).`;
                 pushSnapshot(
-                    `Nó \`${v}\` encontrou ancestral \`${w}\` ativo (Cinza) — aresta $(${v}, ${w})$ é de retorno (ciclo).`,
+                    loopMsg,
                     v,
                     [],
                     edgeId

@@ -232,6 +232,9 @@
                     'width': 2.6,
                     'line-color': isDark ? '#475569' : '#94a3b8',
                     'curve-style': 'bezier',
+                    'loop-direction': '-45deg',
+                    'loop-sweep': '55deg',
+                    'control-point-step-size': 48,
                     'overlay-opacity': 0,
                     'transition-property': 'line-color, width',
                     'transition-duration': '0.16s'
@@ -413,16 +416,21 @@
 
         if (selectedNodeId !== null) {
             dom.statusPill.classList.add('is-linking');
-            dom.statusText.textContent = `Nó ${selectedNodeId} selecionado · Clique em outro nó para conectar, ou novamente em ${selectedNodeId} para excluir`;
+            dom.statusText.textContent = `Nó ${selectedNodeId} selecionado · Clique em outro nó para aresta, ou novamente em ${selectedNodeId} para criar laço`;
             dom.btnCancelSelection.hidden = false;
         } else if (selectedEdgeId !== null) {
             const edge = cy.$id(selectedEdgeId);
-            const label = edge.length ? `(${edge.source().id()}–${edge.target().id()})` : '';
+            const isLoop = edge.length && edge.source().id() === edge.target().id();
+            const label = edge.length
+                ? (isLoop ? `(${edge.source().id()})` : `(${edge.source().id()}–${edge.target().id()})`)
+                : '';
             dom.statusPill.classList.add('is-deleting');
-            dom.statusText.textContent = `Aresta ${label} selecionada · Clique novamente para excluir`;
+            dom.statusText.textContent = isLoop
+                ? `Laço ${label} selecionado · Clique novamente para excluir`
+                : `Aresta ${label} selecionada · Clique novamente para excluir`;
             dom.btnCancelSelection.hidden = false;
         } else {
-            dom.statusText.textContent = '1 clique na tela: criar nó · Clique A → B: aresta · 2 cliques: excluir';
+            dom.statusText.textContent = '1 clique: nó · A → B: aresta · 2× nó: laço · Botão direito: excluir nó';
             dom.btnCancelSelection.hidden = true;
         }
     }
@@ -521,8 +529,9 @@
 
     // Clique em nó:
     // - 1º clique seleciona nó A
-    // - 2º clique no mesmo nó A -> deleta nó A
+    // - 2º clique no mesmo nó A -> cria laço (loop) A–A
     // - 2º clique em outro nó B -> cria aresta A–B
+    // (Remoção de nó ocorre somente pelo menu do botão direito -> "Excluir nó")
     cy.on('tap', 'node', function (evt) {
         closeContextMenu();
         closePopovers();
@@ -542,20 +551,14 @@
             return;
         }
 
-        if (selectedNodeId === clickedId) {
-            // 2 cliques consecutivos no mesmo nó -> deleta nó
-            invalidateSimulationIfRunning();
-            cy.remove(node);
-            selectedNodeId = null;
-            updateStatusBar();
-            syncGraphUI();
-            return;
-        }
-
-        // 1 clique no nó A + 1 clique no nó B -> cria aresta
+        const isLoop = selectedNodeId === clickedId;
         const existingEdge = findEdgeId(selectedNodeId, clickedId);
         if (existingEdge) {
-            showToast(`Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`);
+            showToast(
+                isLoop
+                    ? `Já existe um laço no nó ${clickedId}.`
+                    : `Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`
+            );
             clearSelection();
             return;
         }
@@ -623,8 +626,8 @@
         const rawX = rect.left + rendered.x + 12;
         const rawY = rect.top + rendered.y + 12;
 
-        const left = Math.max(12, Math.min(rawX, window.innerWidth - menuW - 12));
-        const top = Math.max(12, Math.min(rawY, window.innerHeight - menuH - 12));
+        const left = Math.max(12, Math.min(rawX, rect.right - menuW - 12));
+        const top = Math.max(12, Math.min(rawY, rect.bottom - menuH - 12));
 
         dom.contextMenu.style.left = `${left}px`;
         dom.contextMenu.style.top = `${top}px`;

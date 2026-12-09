@@ -36,8 +36,8 @@
                 <p>Clique em qualquer ponto da tela para criar o primeiro nó, ou carregue um exemplo para testar BFS e DFS agora.</p>
                 <div class="empty-gestures">
                     <span><strong>1 clique na tela</strong> cria nó</span>
-                    <span><strong>Clique A → B</strong> cria aresta</span>
-                    <span><strong>2 cliques</strong> exclui nó/aresta</span>
+                    <span><strong>Nó A → B</strong> aresta · <strong>2× nó</strong> laço</span>
+                    <span><strong>Botão direito no nó</strong> excluir / cor</span>
                 </div>
                 <button type="button" id="btn-load-demo" class="btn btn-primary">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
@@ -135,9 +135,9 @@
                     <ul class="help-list">
                         <li><kbd>1 clique na tela</kbd><span>Criar um novo nó</span></li>
                         <li><kbd>Nó A → Nó B</kbd><span>Criar aresta entre os nós</span></li>
-                        <li><kbd>2 cliques no nó</kbd><span>Excluir o nó selecionado</span></li>
-                        <li><kbd>2 cliques na aresta</kbd><span>Excluir a aresta</span></li>
-                        <li><kbd>Botão direito no nó</kbd><span>Mudar cor ou definir início</span></li>
+                        <li><kbd>2 cliques no nó</kbd><span>Criar laço (loop) no nó</span></li>
+                        <li><kbd>2 cliques na aresta</kbd><span>Excluir aresta ou laço</span></li>
+                        <li><kbd>Botão direito no nó</kbd><span>Mudar cor, início ou excluir nó</span></li>
                         <li><kbd>Arrastar</kbd><span>Mover nó ou navegar pela lousa</span></li>
                         <li><kbd>←</kbd> / <kbd>→</kbd><span>Passo anterior (Ant) / próximo (Prox)</span></li>
                         <li><kbd>Espaço</kbd><span>Reproduzir ou pausar algoritmo</span></li>
@@ -175,7 +175,7 @@
 
             <div id="status-pill" class="surface-pill status-pill" aria-live="polite">
                 <span id="status-dot" class="status-dot"></span>
-                <span id="status-text" class="status-text">1 clique na tela: criar nó · Clique A → B: aresta · 2 cliques: excluir</span>
+                <span id="status-text" class="status-text">1 clique: nó · A → B: aresta · 2× nó: laço · Botão direito: excluir nó</span>
                 <button type="button" id="btn-cancel-selection" class="status-cancel-btn" hidden>Cancelar</button>
             </div>
         </div>
