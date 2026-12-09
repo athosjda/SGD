@@ -956,6 +956,16 @@ body[data-theme="dark"] .mode-toggle-btn.is-active {
     border: 1px solid var(--border);
 }
 
+.segmented-control-3 {
+    grid-template-columns: repeat(3, 1fr);
+}
+
+.traversal-config {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
 .segment-btn {
     padding: 8px 10px;
     border-radius: 7px;
@@ -1348,6 +1358,279 @@ body[data-theme="dark"] .dot-black {
 
 .line-cross {
     background: repeating-linear-gradient(90deg, #8b5cf6 0 2px, transparent 2px 5px);
+}
+
+/* ==========================================================================
+   Role Assignment (Grafo de Papel R)
+   ========================================================================== */
+
+.role-panel {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    gap: 10px;
+}
+
+.role-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.role-preset-select {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-solid);
+    color: var(--text);
+    font-size: 0.74rem;
+    font-weight: 500;
+}
+
+.role-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.role-chip,
+.brush-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.role-chip:hover,
+.brush-chip:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+}
+
+.role-chip.is-in-role {
+    background: var(--surface-solid);
+    border-color: var(--role-color);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--role-color);
+}
+
+.brush-chip.is-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.brush-chip.is-active .role-dot {
+    box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+.role-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--role-color, var(--text-muted));
+    flex-shrink: 0;
+}
+
+.role-canvas-wrap {
+    position: relative;
+    height: 184px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background-color: var(--canvas-bg);
+    background-image: radial-gradient(circle, var(--canvas-dot) 1.15px, transparent 1.15px);
+    background-size: 18px 18px;
+    overflow: hidden;
+}
+
+.role-canvas {
+    width: 100%;
+    height: 100%;
+}
+
+.role-canvas-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.role-canvas-hint {
+    margin: -4px 0 0;
+    font-size: 0.71rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.role-brush-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 10px;
+    border-radius: var(--radius-md);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+}
+
+.role-brush-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.role-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.role-checkbox-row input {
+    accent-color: var(--accent);
+    margin: 0;
+}
+
+.role-verify-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.role-verify-btn {
+    flex: 1;
+}
+
+.role-results {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.role-verdict {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.79rem;
+    line-height: 1.45;
+    border-left: 3px solid transparent;
+}
+
+.role-verdict.is-valid {
+    background: rgba(16, 185, 129, 0.12);
+    border-left-color: var(--emerald);
+    color: var(--text);
+}
+
+.role-verdict.is-invalid {
+    background: var(--danger-soft);
+    border-left-color: var(--danger);
+    color: var(--text);
+}
+
+.role-verdict strong {
+    display: block;
+    font-size: 0.83rem;
+    margin-bottom: 2px;
+}
+
+.role-table td,
+.role-table th {
+    padding: 6px 7px;
+    font-size: 0.73rem;
+}
+
+.role-table tbody tr {
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.role-table tbody tr:hover {
+    background: var(--surface-muted);
+}
+
+.role-table tbody tr.is-row-invalid {
+    background: var(--danger-soft);
+}
+
+.role-mini-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-items: center;
+}
+
+.role-mini-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.role-mini-tag .role-dot {
+    width: 7px;
+    height: 7px;
+}
+
+.role-status-ok {
+    color: var(--emerald);
+    font-weight: 700;
+}
+
+.role-status-err {
+    color: var(--danger);
+    font-weight: 700;
+}
+
+.role-row-note {
+    display: block;
+    margin-top: 3px;
+    font-family: var(--font-sans);
+    font-size: 0.68rem;
+    color: var(--danger);
+    line-height: 1.3;
+}
+
+.dot-role-valid {
+    background: rgba(16, 185, 129, 0.18);
+    border: 2.5px solid var(--emerald);
+}
+
+.dot-role-invalid {
+    background: var(--danger-soft);
+    border: 2.5px solid var(--danger);
+}
+
+.line-role-forbidden {
+    background: repeating-linear-gradient(90deg, var(--danger) 0 4px, transparent 4px 7px);
+}
+
+body.brush-active .whiteboard-canvas {
+    cursor: cell;
 }
 
 /* ==========================================================================

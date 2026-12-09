@@ -20,6 +20,23 @@
     let currentStep = 0;
     let playTimer = null;
     let playSpeedIndex = 0;
+
+    // Estado do Grafo de Papel (R) e verificação de atribuição de papéis
+    let activeBrush = null;        // null = modo normal; string = cor do papel para pintar em G
+    let roleSelectedNodeId = null; // Nó selecionado em R para ligar aresta/laço
+    let roleSelectedEdgeId = null; // Aresta selecionada em R para excluir no 2º clique
+    let roleCheckActive = false;   // Indica se o destaque de verificação está ativo em G
+
+    const ROLE_META = {
+        blue: { name: 'Azul', short: 'Az', hex: '#2563eb', border: '#1d4ed8' },
+        emerald: { name: 'Verde', short: 'Vd', hex: '#059669', border: '#047857' },
+        amber: { name: 'Âmbar', short: 'Am', hex: '#d97706', border: '#b45309' },
+        red: { name: 'Vermelho', short: 'Vm', hex: '#dc2626', border: '#b91c1c' },
+        violet: { name: 'Roxo', short: 'Rx', hex: '#7c3aed', border: '#6d28d9' },
+        default: { name: 'Cinza', short: 'Cz', hex: '#475569', border: '#334155' }
+    };
+    const ROLE_ORDER = ['blue', 'emerald', 'amber', 'red', 'violet', 'default'];
+
     const PLAY_SPEEDS = [
         { label: '1×', ms: 900 },
         { label: '2×', ms: 450 },
@@ -28,7 +45,8 @@
 
     const ALGO_DESCRIPTIONS = {
         BFS: 'Explora o grafo em camadas usando uma fila (FIFO), encontrando a menor distância em arestas a partir do nó inicial.',
-        DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.'
+        DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.',
+        ROLE: 'Verificação polinomial de atribuição de papéis: verifica se a coloração atual da lousa G respeita exatamente as vizinhanças do grafo de papel R.'
     };
 
     const ALGO_FORMULAS = {
@@ -39,6 +57,10 @@
         DFS: [
             { label: 'Tempo', tex: 'O(|V| + |E|)', fallback: 'O(|V| + |E|)' },
             { label: 'Parênteses', tex: 'd[v] < f[v]', fallback: 'd[v] < f[v]' }
+        ],
+        ROLE: [
+            { label: 'Condição', tex: 'p(N_G(v)) = N_R(p(v))', fallback: 'p(N_G(v)) = N_R(p(v))' },
+            { label: 'Verificação', tex: 'O(|V_G| + |E_G|)', fallback: 'O(|V_G| + |E_G|)' }
         ]
     };
 
@@ -73,11 +95,28 @@
         algoFormulaBar: document.getElementById('algo-formula-bar'),
         weightedAlgoNote: document.getElementById('weighted-algo-note'),
         legendCross: document.getElementById('legend-cross'),
+        traversalConfig: document.getElementById('traversal-config'),
         nodeSelect: document.getElementById('node'),
         btnRunAlgo: document.getElementById('btn-run-algo'),
         btnResetColor: document.getElementById('btn-reset-color'),
         algoEmptyHint: document.getElementById('algo-empty-hint'),
         algoResults: document.getElementById('algo-results'),
+
+        rolePanel: document.getElementById('role-panel'),
+        rolePresetSelect: document.getElementById('role-preset-select'),
+        rolePalette: document.getElementById('role-palette'),
+        cyRoleContainer: document.getElementById('cy-role'),
+        roleCanvasEmpty: document.getElementById('role-canvas-empty'),
+        roleBrushStatus: document.getElementById('role-brush-status'),
+        roleBrushBar: document.getElementById('role-brush-bar'),
+        chkRoleSurjective: document.getElementById('chk-role-surjective'),
+        roleSurjMath: document.getElementById('role-surj-math'),
+        btnVerifyRoles: document.getElementById('btn-verify-roles'),
+        btnClearRoleCheck: document.getElementById('btn-clear-role-check'),
+        roleResults: document.getElementById('role-results'),
+        roleVerdict: document.getElementById('role-verdict'),
+        roleTableHead: document.getElementById('role-table-head'),
+        roleTableBody: document.getElementById('role-table-body'),
         algoRunningTag: document.getElementById('algo-running-tag'),
         stepBadge: document.getElementById('step-badge'),
         stepSlider: document.getElementById('step-slider'),
@@ -233,6 +272,30 @@
                     'overlay-opacity': 0
                 }
             },
+            // Verificação de Atribuição de Papéis em G
+            {
+                selector: 'node.role-valid',
+                style: {
+                    'border-color': '#10b981',
+                    'border-width': 6,
+                    'border-style': 'double'
+                }
+            },
+            {
+                selector: 'node.role-invalid',
+                style: {
+                    'border-color': '#ef4444',
+                    'border-width': 6,
+                    'border-style': 'dashed'
+                }
+            },
+            {
+                selector: 'node.role-focus',
+                style: {
+                    'width': 54,
+                    'height': 54
+                }
+            },
             // Seleção de interação na lousa
             {
                 selector: 'node.selected-link',
@@ -316,6 +379,15 @@
                     'width': 5.2,
                     'overlay-opacity': 0
                 }
+            },
+            {
+                selector: 'edge.role-forbidden',
+                style: {
+                    'line-color': '#dc2626',
+                    'target-arrow-color': '#dc2626',
+                    'width': 3.6,
+                    'line-style': 'dashed'
+                }
             }
         ];
     }
@@ -394,8 +466,11 @@
             else if (isWeighted) tex = 'G = (V, E, w)';
             dom.emptyMathBadge.innerHTML = renderMath(tex, tex);
         }
+        if (dom.roleSurjMath) {
+            dom.roleSurjMath.innerHTML = renderMath('p(V_G) = V_R', 'p(V_G) = V_R');
+        }
         renderAlgoFormulas(selectedAlgo);
-        if (matrizEstado.length > 0) {
+        if (matrizEstado.length > 0 && selectedAlgo !== 'ROLE') {
             renderStep(currentStep);
         }
     }
@@ -473,6 +548,14 @@
         dom.statusPill.classList.remove('is-linking', 'is-deleting');
         dom.statusEdgeTools.hidden = true;
         dom.btnStatusReverse.hidden = true;
+
+        if (activeBrush !== null) {
+            const meta = ROLE_META[activeBrush] || ROLE_META.default;
+            dom.statusPill.classList.add('is-linking');
+            dom.statusText.textContent = `Pincel ativo: ${meta.name} · Clique nos nós da lousa G para pintar`;
+            dom.btnCancelSelection.hidden = false;
+            return;
+        }
 
         if (selectedNodeId !== null) {
             const edgeNoun = isDirected ? 'arco' : 'aresta';
@@ -560,10 +643,14 @@
         dom.btnToggleWeighted.classList.toggle('is-active', isWeighted);
         dom.btnToggleWeighted.setAttribute('aria-pressed', isWeighted ? 'true' : 'false');
 
-        dom.weightedAlgoNote.hidden = !isWeighted;
+        dom.weightedAlgoNote.hidden = !isWeighted || selectedAlgo === 'ROLE';
         dom.legendCross.hidden = !isDirected;
 
-        cy.style(buildCyStyle(dom.body.dataset.theme || 'light'));
+        const currentTheme = dom.body.dataset.theme || 'light';
+        cy.style(buildCyStyle(currentTheme));
+        if (typeof cyRole !== 'undefined' && cyRole) {
+            cyRole.style(buildRoleCyStyle(currentTheme));
+        }
         renderStaticMath();
         syncGraphUI();
         updateStatusBar();
@@ -703,8 +790,11 @@
             currentStep = 0;
             clearAlgorithmClasses();
             dom.algoResults.hidden = true;
-            dom.algoEmptyHint.hidden = false;
+            dom.algoEmptyHint.hidden = selectedAlgo === 'ROLE';
             dom.sidebarActiveDot.hidden = true;
+        }
+        if (roleCheckActive) {
+            clearRoleVerification(true);
         }
     }
 
@@ -746,6 +836,15 @@
 
         const node = evt.target;
         const clickedId = node.id();
+
+        // Se o pincel de papéis estiver ativo, 1 clique pinta o nó diretamente
+        if (activeBrush !== null) {
+            applyNodeColor(node, activeBrush);
+            if (roleCheckActive) {
+                runRoleVerification(true);
+            }
+            return;
+        }
 
         if (selectedEdgeId !== null) {
             cy.$id(selectedEdgeId).removeClass('edge-selected');
@@ -898,18 +997,24 @@
 
     const COLOR_CLASSES = ['color-blue', 'color-emerald', 'color-amber', 'color-red', 'color-violet'];
 
+    function applyNodeColor(node, colorName) {
+        if (!node || !node.length) return;
+        node.removeClass(COLOR_CLASSES.join(' '));
+        if (colorName !== 'default') {
+            node.addClass(`color-${colorName}`);
+        }
+        node.data('customColor', colorName);
+    }
+
     dom.colorSwatches.addEventListener('click', function (e) {
         const btn = e.target.closest('.swatch');
         if (!btn || contextNodeId === null) return;
 
         const colorName = btn.dataset.color;
         const node = cy.$id(contextNodeId);
-        if (node.length) {
-            node.removeClass(COLOR_CLASSES.join(' '));
-            if (colorName !== 'default') {
-                node.addClass(`color-${colorName}`);
-            }
-            node.data('customColor', colorName);
+        applyNodeColor(node, colorName);
+        if (roleCheckActive) {
+            runRoleVerification(true);
         }
         closeContextMenu();
     });
@@ -1008,6 +1113,9 @@
         dom.btnToggleSidebar.setAttribute('aria-expanded', 'true');
         dom.btnToggleSidebar.hidden = true;
         syncViewportAfterLayoutChange();
+        if (selectedAlgo === 'ROLE') {
+            fitRoleCanvas();
+        }
     }
 
     function closeSidebar() {
@@ -1015,6 +1123,7 @@
         dom.body.classList.remove('sidebar-open');
         dom.btnToggleSidebar.setAttribute('aria-expanded', 'false');
         dom.btnToggleSidebar.hidden = false;
+        setActiveBrush(null);
         syncViewportAfterLayoutChange();
     }
 
@@ -1027,6 +1136,28 @@
         });
         dom.algoHint.textContent = ALGO_DESCRIPTIONS[algo];
         renderAlgoFormulas(algo);
+
+        const isRoleMode = algo === 'ROLE';
+        dom.traversalConfig.hidden = isRoleMode;
+        dom.rolePanel.hidden = !isRoleMode;
+        dom.weightedAlgoNote.hidden = !isWeighted || isRoleMode;
+
+        if (isRoleMode) {
+            // Sai da visualização de BFS/DFS para exibir as cores reais de papel em G
+            stopAutoPlay();
+            clearAlgorithmClasses();
+            dom.algoEmptyHint.hidden = true;
+            dom.algoResults.hidden = true;
+            fitRoleCanvas();
+        } else {
+            setActiveBrush(null);
+            clearRoleVerification(true);
+            dom.algoResults.hidden = matrizEstado.length === 0;
+            dom.algoEmptyHint.hidden = matrizEstado.length > 0;
+            if (matrizEstado.length > 0) {
+                renderStep(currentStep);
+            }
+        }
     }
 
     function clearAlgorithmClasses() {
@@ -1480,10 +1611,505 @@
         dom.iconMoon.classList.toggle('is-hidden', isDark);
         dom.iconSun.classList.toggle('is-hidden', !isDark);
         cy.style(buildCyStyle(theme));
+        if (typeof cyRole !== 'undefined' && cyRole) {
+            cyRole.style(buildRoleCyStyle(theme));
+        }
         try {
             localStorage.setItem('sgd-theme', theme);
         } catch (_) {
             // Ignora restrições de armazenamento
+        }
+    }
+
+    // =========================================================================
+    // Editor Interativo do Grafo de Papel (R) e Verificação Polinomial
+    // =========================================================================
+
+    function buildRoleCyStyle(theme) {
+        const isDark = theme === 'dark';
+        return [
+            {
+                selector: 'node',
+                style: {
+                    'width': 36,
+                    'height': 36,
+                    'background-color': 'data(hex)',
+                    'border-width': 2.5,
+                    'border-color': 'data(border)',
+                    'label': 'data(label)',
+                    'color': '#ffffff',
+                    'font-family': 'JetBrains Mono, monospace',
+                    'font-size': 11.5,
+                    'font-weight': 600,
+                    'text-valign': 'center',
+                    'text-halign': 'center',
+                    'overlay-opacity': 0
+                }
+            },
+            {
+                selector: 'node.role-link-selected',
+                style: {
+                    'width': 42,
+                    'height': 42,
+                    'border-color': isDark ? '#f8fafc' : '#0f172a',
+                    'border-width': 3.5
+                }
+            },
+            {
+                selector: 'edge',
+                style: {
+                    'width': 2.4,
+                    'line-color': isDark ? '#94a3b8' : '#475569',
+                    'target-arrow-shape': isDirected ? 'triangle' : 'none',
+                    'target-arrow-color': isDark ? '#94a3b8' : '#475569',
+                    'arrow-scale': 0.9,
+                    'curve-style': 'bezier',
+                    'loop-direction': '-45deg',
+                    'loop-sweep': '58deg',
+                    'control-point-step-size': 34,
+                    'overlay-opacity': 0
+                }
+            },
+            {
+                selector: 'edge.role-edge-selected',
+                style: {
+                    'line-color': '#dc2626',
+                    'target-arrow-color': '#dc2626',
+                    'width': 3.6
+                }
+            }
+        ];
+    }
+
+    const cyRole = cytoscape({
+        container: dom.cyRoleContainer,
+        elements: [],
+        style: buildRoleCyStyle('light'),
+        minZoom: 0.6,
+        maxZoom: 1.8,
+        userZoomingEnabled: false,
+        boxSelectionEnabled: false,
+        selectionType: 'single'
+    });
+
+    dom.cyRoleContainer.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+    });
+
+    function clearRoleEditorSelection() {
+        if (roleSelectedNodeId !== null) {
+            cyRole.$id(roleSelectedNodeId).removeClass('role-link-selected');
+            roleSelectedNodeId = null;
+        }
+        if (roleSelectedEdgeId !== null) {
+            cyRole.$id(roleSelectedEdgeId).removeClass('role-edge-selected');
+            roleSelectedEdgeId = null;
+        }
+    }
+
+    function fitRoleCanvas() {
+        setTimeout(() => {
+            cyRole.resize();
+            if (cyRole.elements().length > 0) {
+                cyRole.fit(cyRole.elements(), 28);
+                if (cyRole.zoom() > 1.15) {
+                    cyRole.zoom(1.05);
+                    cyRole.center(cyRole.elements());
+                }
+            }
+        }, 40);
+    }
+
+    function syncRolePaletteUI() {
+        const present = new Set(cyRole.nodes().map((n) => n.id()));
+        dom.rolePalette.querySelectorAll('.role-chip').forEach((btn) => {
+            btn.classList.toggle('is-in-role', present.has(btn.dataset.role));
+        });
+        dom.roleCanvasEmpty.hidden = present.size > 0;
+    }
+
+    function findRoleEdgeId(u, v) {
+        const found = cyRole.edges().filter((edge) => {
+            const s = edge.source().id();
+            const t = edge.target().id();
+            if (isDirected) {
+                return s === u && t === v;
+            }
+            return (s === u && t === v) || (s === v && t === u);
+        });
+        return found.length > 0 ? found[0].id() : null;
+    }
+
+    function toggleRoleNode(roleId) {
+        clearRoleEditorSelection();
+        const existing = cyRole.$id(roleId);
+        if (existing.length) {
+            cyRole.remove(existing);
+        } else {
+            const meta = ROLE_META[roleId] || ROLE_META.default;
+            const count = cyRole.nodes().length;
+            const angle = (count * Math.PI * 2) / 6 - Math.PI / 2;
+            const cx = 150 + Math.cos(angle) * 62;
+            const cyPos = 92 + Math.sin(angle) * 46;
+            cyRole.add({
+                group: 'nodes',
+                data: {
+                    id: roleId,
+                    label: meta.short,
+                    hex: meta.hex,
+                    border: meta.border
+                },
+                position: { x: cx, y: cyPos }
+            });
+        }
+        syncRolePaletteUI();
+        fitRoleCanvas();
+        if (roleCheckActive) {
+            runRoleVerification(true);
+        }
+    }
+
+    cyRole.on('tap', function (evt) {
+        if (evt.target === cyRole) {
+            clearRoleEditorSelection();
+        }
+    });
+
+    cyRole.on('tap', 'node', function (evt) {
+        const node = evt.target;
+        const clickedId = node.id();
+
+        if (roleSelectedEdgeId !== null) {
+            cyRole.$id(roleSelectedEdgeId).removeClass('role-edge-selected');
+            roleSelectedEdgeId = null;
+        }
+
+        if (roleSelectedNodeId === null) {
+            roleSelectedNodeId = clickedId;
+            node.addClass('role-link-selected');
+            return;
+        }
+
+        const existingEdgeId = findRoleEdgeId(roleSelectedNodeId, clickedId);
+        if (existingEdgeId) {
+            cyRole.remove(cyRole.$id(existingEdgeId));
+        } else {
+            cyRole.add({
+                group: 'edges',
+                data: {
+                    id: `re-${roleSelectedNodeId}-${clickedId}`,
+                    source: roleSelectedNodeId,
+                    target: clickedId
+                }
+            });
+        }
+
+        clearRoleEditorSelection();
+        fitRoleCanvas();
+        if (roleCheckActive) {
+            runRoleVerification(true);
+        }
+    });
+
+    cyRole.on('tap', 'edge', function (evt) {
+        const edge = evt.target;
+        const clickedId = edge.id();
+
+        if (roleSelectedNodeId !== null) {
+            cyRole.$id(roleSelectedNodeId).removeClass('role-link-selected');
+            roleSelectedNodeId = null;
+        }
+
+        if (roleSelectedEdgeId === clickedId) {
+            cyRole.remove(edge);
+            roleSelectedEdgeId = null;
+            if (roleCheckActive) {
+                runRoleVerification(true);
+            }
+        } else {
+            if (roleSelectedEdgeId !== null) {
+                cyRole.$id(roleSelectedEdgeId).removeClass('role-edge-selected');
+            }
+            roleSelectedEdgeId = clickedId;
+            edge.addClass('role-edge-selected');
+        }
+    });
+
+    cyRole.on('cxttap', 'node', function (evt) {
+        clearRoleEditorSelection();
+        cyRole.remove(evt.target);
+        syncRolePaletteUI();
+        if (roleCheckActive) {
+            runRoleVerification(true);
+        }
+    });
+
+    const ROLE_PRESETS = {
+        k2: {
+            label: 'K₂ (Bipartido)',
+            nodes: [
+                { id: 'blue', x: 95, y: 92 },
+                { id: 'emerald', x: 225, y: 92 }
+            ],
+            edges: [['blue', 'emerald']]
+        },
+        k2Loop: {
+            label: 'K₂ com 1 laço',
+            nodes: [
+                { id: 'blue', x: 105, y: 98 },
+                { id: 'emerald', x: 230, y: 98 }
+            ],
+            edges: [['blue', 'blue'], ['blue', 'emerald']]
+        },
+        k2DoubleLoop: {
+            label: 'K₂ com 2 laços',
+            nodes: [
+                { id: 'blue', x: 105, y: 98 },
+                { id: 'emerald', x: 230, y: 98 }
+            ],
+            edges: [['blue', 'blue'], ['emerald', 'emerald'], ['blue', 'emerald']]
+        },
+        spider3: {
+            label: 'Aranha (3 papéis)',
+            nodes: [
+                { id: 'blue', x: 72, y: 104 },
+                { id: 'amber', x: 165, y: 104 },
+                { id: 'emerald', x: 258, y: 104 }
+            ],
+            edges: [
+                ['blue', 'blue'],
+                ['amber', 'amber'],
+                ['blue', 'amber'],
+                ['amber', 'emerald']
+            ]
+        },
+        p4Red3: {
+            label: 'P₄-Redutível (3 papéis)',
+            nodes: [
+                { id: 'blue', x: 72, y: 104 },
+                { id: 'violet', x: 165, y: 104 },
+                { id: 'emerald', x: 258, y: 104 }
+            ],
+            edges: [
+                ['blue', 'blue'],
+                ['emerald', 'emerald'],
+                ['blue', 'violet'],
+                ['violet', 'emerald']
+            ]
+        }
+    };
+
+    function loadRolePreset(key, silent) {
+        clearRoleEditorSelection();
+        cyRole.elements().remove();
+
+        if (key === 'clear') {
+            syncRolePaletteUI();
+            clearRoleVerification(true);
+            if (!silent) showToast('Grafo de papel R limpo.');
+            return;
+        }
+
+        const preset = ROLE_PRESETS[key];
+        if (!preset) return;
+
+        const elements = [];
+        preset.nodes.forEach((n) => {
+            const meta = ROLE_META[n.id] || ROLE_META.default;
+            elements.push({
+                group: 'nodes',
+                data: { id: n.id, label: meta.short, hex: meta.hex, border: meta.border },
+                position: { x: n.x, y: n.y }
+            });
+        });
+        preset.edges.forEach(([s, t]) => {
+            elements.push({
+                group: 'edges',
+                data: { id: `re-${s}-${t}`, source: s, target: t }
+            });
+        });
+
+        cyRole.add(elements);
+        syncRolePaletteUI();
+        fitRoleCanvas();
+
+        if (roleCheckActive) {
+            runRoleVerification(true);
+        }
+        if (!silent) {
+            showToast(`Modelo "${preset.label}" carregado em R.`);
+        }
+    }
+
+    function setActiveBrush(brushColor) {
+        activeBrush = brushColor;
+        dom.body.classList.toggle('brush-active', activeBrush !== null);
+
+        dom.roleBrushBar.querySelectorAll('.brush-chip').forEach((btn) => {
+            const val = btn.dataset.brush === 'none' ? null : btn.dataset.brush;
+            btn.classList.toggle('is-active', val === activeBrush);
+        });
+
+        if (activeBrush === null) {
+            dom.roleBrushStatus.textContent = 'Modo edição normal';
+        } else {
+            const meta = ROLE_META[activeBrush] || ROLE_META.default;
+            dom.roleBrushStatus.textContent = `Pintando: ${meta.name}`;
+            clearSelection();
+        }
+        updateStatusBar();
+    }
+
+    function renderRoleTagHtml(roleId) {
+        const meta = ROLE_META[roleId] || ROLE_META.default;
+        return `<span class="role-mini-tag" title="${escapeHtml(meta.name)}"><span class="role-dot" style="--role-color: ${meta.hex};"></span>${escapeHtml(meta.short)}</span>`;
+    }
+
+    function renderRoleSetHtml(roleIds) {
+        if (!roleIds || roleIds.length === 0) {
+            return renderMath('\\varnothing', '∅');
+        }
+        return `<span class="role-mini-list">${roleIds.map(renderRoleTagHtml).join('')}</span>`;
+    }
+
+    function clearRoleVerification(silent) {
+        roleCheckActive = false;
+        cy.nodes().removeClass('role-valid role-invalid role-focus');
+        cy.edges().removeClass('role-forbidden');
+        dom.roleResults.hidden = true;
+        if (!silent) {
+            showToast('Destaque da verificação limpo.');
+        }
+    }
+
+    function runRoleVerification(silent) {
+        const { adj: adjG, nodeIds } = makeListaAdj();
+        if (nodeIds.length === 0) {
+            if (!silent) showToast('Crie ou carregue um grafo na lousa G primeiro.');
+            return;
+        }
+
+        const roleIds = cyRole.nodes().map((n) => n.id()).sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
+        if (roleIds.length === 0) {
+            if (!silent) showToast('Adicione pelo menos um papel (cor) no grafo R.');
+            return;
+        }
+
+        const colorsG = {};
+        cy.nodes().forEach((n) => {
+            colorsG[n.id()] = n.data('customColor') || 'default';
+        });
+
+        const edgesG = cy.edges().map((e) => ({
+            id: e.id(),
+            source: e.source().id(),
+            target: e.target().id()
+        }));
+
+        const adjR = {};
+        roleIds.forEach((r) => {
+            adjR[r] = [];
+        });
+        cyRole.edges().forEach((e) => {
+            const s = e.source().id();
+            const t = e.target().id();
+            if (adjR[s] && !adjR[s].includes(t)) adjR[s].push(t);
+            if (!isDirected && adjR[t] && !adjR[t].includes(s)) adjR[t].push(s);
+        });
+
+        const result = verificarAtribuicaoPapeis(
+            { nodeIds: nodeIds, colors: colorsG, adj: adjG, edges: edgesG },
+            { roleIds: roleIds, adj: adjR },
+            { requireSurjective: dom.chkRoleSurjective.checked, isDirected: isDirected }
+        );
+
+        roleCheckActive = true;
+        cy.nodes().removeClass('role-valid role-invalid role-focus');
+        cy.edges().removeClass('role-forbidden');
+
+        result.rows.forEach((row) => {
+            cy.$id(row.vertex).addClass(row.valid ? 'role-valid' : 'role-invalid');
+        });
+        result.forbiddenEdgeIds.forEach((edgeId) => {
+            cy.$id(edgeId).addClass('role-forbidden');
+        });
+
+        // Banner de veredito
+        dom.roleVerdict.classList.remove('is-valid', 'is-invalid');
+        dom.roleVerdict.classList.add(result.isValid ? 'is-valid' : 'is-invalid');
+
+        const eqFormula = renderMath('p(N_G(v)) = N_R(p(v))', 'p(N_G(v)) = N_R(p(v))');
+        if (result.isValid) {
+            const surjNote = result.isSurjective
+                ? 'Atribuição sobrejetiva.'
+                : 'Homomorfismo localmente sobrejetivo (nem todos os papéis de R foram usados).';
+            dom.roleVerdict.innerHTML = `
+                <strong>Atribuição válida!</strong>
+                Todos os ${result.validCount} vértices satisfazem ${eqFormula}. ${surjNote}
+            `;
+        } else {
+            const parts = [];
+            if (!result.isLocallyValid) {
+                parts.push(`${result.invalidCount} de ${result.rows.length} vértice(s) violam ${eqFormula}.`);
+            }
+            if (result.requireSurjective && !result.isSurjective) {
+                const unusedNames = result.unusedRoles.map((r) => (ROLE_META[r] || ROLE_META.default).name).join(', ');
+                parts.push(`Não é sobrejetiva — papel(is) sem uso em G: ${escapeHtml(unusedNames)}.`);
+            }
+            dom.roleVerdict.innerHTML = `
+                <strong>Atribuição inválida</strong>
+                ${parts.join(' ')}
+            `;
+        }
+
+        // Cabeçalho e linhas da tabela diagnóstica
+        dom.roleTableHead.innerHTML = `<tr>
+            <th class="math-th">${renderMath('v', 'v')}</th>
+            <th class="math-th">${renderMath('p(v)', 'p(v)')}</th>
+            <th class="math-th">${renderMath('p(N_G(v))', 'p(N_G(v))')}</th>
+            <th class="math-th">${renderMath('N_R(p(v))', 'N_R(p(v))')}</th>
+            <th>OK</th>
+        </tr>`;
+
+        dom.roleTableBody.innerHTML = '';
+        result.rows.forEach((row) => {
+            const tr = document.createElement('tr');
+            tr.dataset.vertex = row.vertex;
+            if (!row.valid) {
+                tr.classList.add('is-row-invalid');
+            }
+
+            let noteHtml = '';
+            if (!row.inRoleGraph) {
+                noteHtml = '<span class="role-row-note">Cor não existe em R</span>';
+            } else if (!row.valid) {
+                const errs = [];
+                if (row.forbidden.length > 0) {
+                    const names = row.forbidden.map((r) => (ROLE_META[r] || ROLE_META.default).short).join(', ');
+                    errs.push(`Proibido: ${names}`);
+                }
+                if (row.missing.length > 0) {
+                    const names = row.missing.map((r) => (ROLE_META[r] || ROLE_META.default).short).join(', ');
+                    errs.push(`Falta: ${names}`);
+                }
+                noteHtml = `<span class="role-row-note">${escapeHtml(errs.join(' · '))}</span>`;
+            }
+
+            tr.innerHTML = `
+                <td><strong>${escapeHtml(row.vertex)}</strong></td>
+                <td>${renderRoleTagHtml(row.role)}</td>
+                <td>${renderRoleSetHtml(row.observed)}${noteHtml}</td>
+                <td>${row.inRoleGraph ? renderRoleSetHtml(row.expected) : '—'}</td>
+                <td><span class="${row.valid ? 'role-status-ok' : 'role-status-err'}">${row.valid ? '✓' : '✗'}</span></td>
+            `;
+            dom.roleTableBody.appendChild(tr);
+        });
+
+        dom.roleResults.hidden = false;
+        if (!silent) {
+            showToast(result.isValid
+                ? 'Atribuição de papéis válida!'
+                : 'Conflitos encontrados na atribuição de papéis.');
         }
     }
 
@@ -1578,6 +2204,49 @@
     dom.btnRunAlgo.addEventListener('click', runSelectedAlgorithm);
     dom.btnResetColor.addEventListener('click', resetVisual);
 
+    // Eventos do painel de Papéis (Grafo R)
+    dom.rolePresetSelect.addEventListener('change', function () {
+        const val = dom.rolePresetSelect.value;
+        if (val) {
+            loadRolePreset(val, false);
+            dom.rolePresetSelect.value = '';
+        }
+    });
+
+    dom.rolePalette.addEventListener('click', function (e) {
+        const btn = e.target.closest('.role-chip');
+        if (btn) {
+            toggleRoleNode(btn.dataset.role);
+        }
+    });
+
+    dom.roleBrushBar.addEventListener('click', function (e) {
+        const btn = e.target.closest('.brush-chip');
+        if (!btn) return;
+        const val = btn.dataset.brush === 'none' ? null : btn.dataset.brush;
+        setActiveBrush(val);
+    });
+
+    dom.chkRoleSurjective.addEventListener('change', function () {
+        if (roleCheckActive) {
+            runRoleVerification(true);
+        }
+    });
+
+    dom.btnVerifyRoles.addEventListener('click', () => runRoleVerification(false));
+    dom.btnClearRoleCheck.addEventListener('click', () => clearRoleVerification(false));
+
+    dom.roleTableBody.addEventListener('click', function (e) {
+        const tr = e.target.closest('tr[data-vertex]');
+        if (!tr) return;
+        const node = cy.$id(tr.dataset.vertex);
+        if (!node.length) return;
+        cy.nodes().removeClass('role-focus');
+        node.addClass('role-focus');
+        cy.animate({ center: { eles: node } }, { duration: 200 });
+        setTimeout(() => node.removeClass('role-focus'), 1200);
+    });
+
     dom.btnStepFirst.addEventListener('click', () => {
         stopAutoPlay();
         renderStep(0);
@@ -1634,7 +2303,13 @@
         updateZoomLabel();
     });
 
-    dom.btnCancelSelection.addEventListener('click', clearSelection);
+    dom.btnCancelSelection.addEventListener('click', function () {
+        if (activeBrush !== null) {
+            setActiveBrush(null);
+        } else {
+            clearSelection();
+        }
+    });
 
     // Fecha menus ao clicar fora
     document.addEventListener('click', function (e) {
@@ -1652,10 +2327,13 @@
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
 
         if (e.key === 'Escape') {
+            if (activeBrush !== null) {
+                setActiveBrush(null);
+            }
             clearSelection();
             closeContextMenu();
             closePopovers();
-        } else if (e.key === 'ArrowRight' && matrizEstado.length > 0) {
+        } else if (e.key === 'ArrowRight' && matrizEstado.length > 0 && selectedAlgo !== 'ROLE') {
             e.preventDefault();
             stopAutoPlay();
             renderStep(currentStep + 1);
@@ -1679,6 +2357,7 @@
         // Ignora
     }
 
+    loadRolePreset('k2', true);
     syncGraphUI();
     updateStatusBar();
     updateZoomLabel();

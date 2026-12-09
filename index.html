@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css?v=2" />
+    <link rel="stylesheet" href="css/style.css?v=3" />
 </head>
 
 <body data-theme="light">
@@ -284,8 +284,8 @@
         <div class="sidebar-body">
             <!-- Configuração do Algoritmo -->
             <section class="panel-section">
-                <div class="field-label">Algoritmo</div>
-                <div class="segmented-control" role="tablist" aria-label="Escolha o algoritmo">
+                <div class="field-label">Modo / Algoritmo</div>
+                <div class="segmented-control segmented-control-3" role="tablist" aria-label="Escolha o algoritmo ou verificador">
                     <button type="button" class="segment-btn is-active" data-algo="BFS" role="tab" aria-selected="true">
                         <span>BFS</span>
                         <small>Largura</small>
@@ -294,29 +294,117 @@
                         <span>DFS</span>
                         <small>Profundidade</small>
                     </button>
+                    <button type="button" class="segment-btn" data-algo="ROLE" role="tab" aria-selected="false">
+                        <span>Papéis</span>
+                        <small>Grafo R</small>
+                    </button>
                 </div>
                 <p id="algo-hint" class="algo-hint">Explora o grafo em camadas usando uma fila (FIFO), calculando a menor distância em arestas.</p>
                 <div id="algo-formula-bar" class="algo-formula-bar" aria-label="Notação matemática do algoritmo"></div>
                 <p id="weighted-algo-note" class="weighted-algo-note" hidden>Grafo ponderado ativo: BFS e DFS percorrem a topologia sem otimizar pelos pesos das arestas.</p>
 
-                <div class="start-node-row">
-                    <div class="select-wrap">
-                        <label for="node" class="field-label">Nó inicial</label>
-                        <select id="node" class="field-select">
-                            <option value="">Nenhum nó na lousa</option>
-                        </select>
+                <div id="traversal-config" class="traversal-config">
+                    <div class="start-node-row">
+                        <div class="select-wrap">
+                            <label for="node" class="field-label">Nó inicial</label>
+                            <select id="node" class="field-select">
+                                <option value="">Nenhum nó na lousa</option>
+                            </select>
+                        </div>
+                        <button type="button" id="btn-run-algo" class="btn btn-primary run-btn">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            Executar
+                        </button>
                     </div>
-                    <button type="button" id="btn-run-algo" class="btn btn-primary run-btn">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-                        Executar
-                    </button>
+
+                    <div class="secondary-actions">
+                        <button type="button" id="btn-reset-color" class="btn btn-ghost btn-sm">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                            Resetar visual
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Painel de Atribuição de Papéis (Grafo de Papel R) -->
+            <section id="role-panel" class="panel-section role-panel" hidden>
+                <div class="role-editor-header">
+                    <span class="field-label">Grafo de Papel R</span>
+                    <select id="role-preset-select" class="role-preset-select" aria-label="Carregar modelo de grafo de papel">
+                        <option value="">Modelos de R…</option>
+                        <option value="k2">K₂ (Bipartido)</option>
+                        <option value="k2Loop">K₂ com 1 laço</option>
+                        <option value="k2DoubleLoop">K₂ com 2 laços</option>
+                        <option value="spider3">Aranha (3 papéis)</option>
+                        <option value="p4Red3">P₄-Redutível (3 papéis)</option>
+                        <option value="clear">Limpar R</option>
+                    </select>
                 </div>
 
-                <div class="secondary-actions">
-                    <button type="button" id="btn-reset-color" class="btn btn-ghost btn-sm">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-                        Resetar visual
+                <!-- Botões para adicionar/remover papéis (cores) em R -->
+                <div id="role-palette" class="role-palette" aria-label="Cores presentes no grafo de papel R">
+                    <button type="button" class="role-chip" data-role="blue" style="--role-color: #2563eb;"><span class="role-dot"></span>Azul</button>
+                    <button type="button" class="role-chip" data-role="emerald" style="--role-color: #059669;"><span class="role-dot"></span>Verde</button>
+                    <button type="button" class="role-chip" data-role="amber" style="--role-color: #d97706;"><span class="role-dot"></span>Âmbar</button>
+                    <button type="button" class="role-chip" data-role="red" style="--role-color: #dc2626;"><span class="role-dot"></span>Vermelho</button>
+                    <button type="button" class="role-chip" data-role="violet" style="--role-color: #7c3aed;"><span class="role-dot"></span>Roxo</button>
+                    <button type="button" class="role-chip" data-role="default" style="--role-color: #475569;"><span class="role-dot"></span>Cinza</button>
+                </div>
+
+                <!-- Mini-lousa interativa para editar arestas e laços de R -->
+                <div class="role-canvas-wrap">
+                    <div id="cy-role" class="role-canvas" aria-label="Editor do grafo de papel R"></div>
+                    <div id="role-canvas-empty" class="role-canvas-empty" hidden>Clique nas cores acima para adicionar papéis em R</div>
+                </div>
+                <p class="role-canvas-hint">Em <strong>R</strong>: clique A → B cria aresta · 2× no nó cria laço · 2× na aresta remove</p>
+
+                <!-- Pincel rápido para pintar vértices em G -->
+                <div class="role-brush-section">
+                    <div class="role-editor-header">
+                        <span class="field-label">Pincel na lousa G</span>
+                        <span id="role-brush-status" class="ds-order-hint">Modo edição normal</span>
+                    </div>
+                    <div id="role-brush-bar" class="role-brush-bar">
+                        <button type="button" class="brush-chip is-active" data-brush="none">Normal</button>
+                        <button type="button" class="brush-chip" data-brush="blue" style="--role-color: #2563eb;" title="Pintar nós de Azul"><span class="role-dot"></span>Az</button>
+                        <button type="button" class="brush-chip" data-brush="emerald" style="--role-color: #059669;" title="Pintar nós de Verde"><span class="role-dot"></span>Vd</button>
+                        <button type="button" class="brush-chip" data-brush="amber" style="--role-color: #d97706;" title="Pintar nós de Âmbar"><span class="role-dot"></span>Am</button>
+                        <button type="button" class="brush-chip" data-brush="red" style="--role-color: #dc2626;" title="Pintar nós de Vermelho"><span class="role-dot"></span>Vm</button>
+                        <button type="button" class="brush-chip" data-brush="violet" style="--role-color: #7c3aed;" title="Pintar nós de Roxo"><span class="role-dot"></span>Rx</button>
+                        <button type="button" class="brush-chip" data-brush="default" style="--role-color: #475569;" title="Pintar nós de Cinza (Padrão)"><span class="role-dot"></span>Cz</button>
+                    </div>
+                </div>
+
+                <!-- Opção de sobrejetividade e botões de verificação -->
+                <label class="role-checkbox-row">
+                    <input type="checkbox" id="chk-role-surjective" checked />
+                    <span>Exigir sobrejetividade (<span id="role-surj-math">p(V_G) = V_R</span>)</span>
+                </label>
+
+                <div class="role-verify-actions">
+                    <button type="button" id="btn-verify-roles" class="btn btn-primary role-verify-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        Verificar atribuição
                     </button>
+                    <button type="button" id="btn-clear-role-check" class="btn btn-ghost btn-sm">Limpar</button>
+                </div>
+
+                <!-- Relatório da Verificação -->
+                <div id="role-results" class="role-results" hidden>
+                    <div id="role-verdict" class="role-verdict" aria-live="polite"></div>
+
+                    <div class="table-wrap">
+                        <table class="state-table role-table">
+                            <thead id="role-table-head"></thead>
+                            <tbody id="role-table-body"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="legend-grid">
+                        <div class="legend-item"><span class="legend-dot dot-role-valid"></span>Nó válido</div>
+                        <div class="legend-item"><span class="legend-dot dot-role-invalid"></span>Nó com conflito</div>
+                        <div class="legend-item"><span class="legend-line line-role-forbidden"></span>Aresta proibida em R</div>
+                    </div>
                 </div>
             </section>
 
@@ -397,8 +485,8 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js?v=2"></script>
-    <script src="js/code.js?v=2"></script>
+    <script src="js/algortmos.js?v=3"></script>
+    <script src="js/code.js?v=3"></script>
 </body>
 
 </html>
