@@ -1,5 +1,6 @@
 /* ==========================================================================
    SGD — Motor Determinístico de Algoritmos em Grafos (BFS & DFS)
+   Suporta grafos não direcionados, dígrafos (direcionados), laços e pesos.
    Cada passo gera um snapshot completo e imutável para navegação livre
    entre Ant e Prox sem perda ou conflito de cores.
    ========================================================================== */
@@ -10,10 +11,27 @@ function cloneObj(obj) {
     return Object.assign({}, obj);
 }
 
+function formatEdgeRef(u, v, isDirected) {
+    return isDirected ? `$(${u} \\to ${v})$` : `$(${u}, ${v})$`;
+}
+
+function formatWeightSuffix(edgeId, options) {
+    if (!options || !options.isWeighted || !edgeId || typeof options.getEdgeWeight !== 'function') {
+        return '';
+    }
+    const w = options.getEdgeWeight(edgeId);
+    if (w === undefined || w === null) return '';
+    return ` ($w = ${w}$)`;
+}
+
 /**
  * Executa Busca em Largura (BFS) e retorna a lista completa de snapshots.
  */
-function executarBFS(adj, nodeIds, startId, findEdgeId) {
+function executarBFS(adj, nodeIds, startId, findEdgeId, options) {
+    const opts = options || {};
+    const isDirected = Boolean(opts.isDirected);
+    const edgeWord = isDirected ? 'arco' : 'aresta';
+
     const snapshots = [];
     const cor = {};
     const pi = {};
@@ -69,6 +87,8 @@ function executarBFS(adj, nodeIds, startId, findEdgeId) {
 
         neighbors.forEach((w) => {
             const edgeId = findEdgeId(v, w);
+            const wSuffix = formatWeightSuffix(edgeId, opts);
+            const eRef = formatEdgeRef(v, w, isDirected);
 
             if (cor[w] === 'Branco') {
                 if (edgeId) {
@@ -80,22 +100,37 @@ function executarBFS(adj, nodeIds, startId, findEdgeId) {
                 queue.push(w);
 
                 pushSnapshot(
-                    `Explorando \`${v}\`: vizinho \`${w}\` descoberto (Cinza) com $\\pi[${w}] = ${v}$ e $d[${w}] = ${d[w]}$.`,
+                    `Explorando \`${v}\`: vizinho \`${w}\` descoberto via ${edgeWord} ${eRef}${wSuffix} com $\\pi[${w}] = ${v}$ e $d[${w}] = ${d[w]}$.`,
                     w,
                     [w],
                     edgeId
                 );
-            } else if (cor[w] === 'Cinza' && pi[v] !== w && edgeId && !edgeStates[edgeId]) {
-                edgeStates[edgeId] = 'cycle';
-                const loopMsg = w === v
-                    ? `Explorando \`${v}\`: laço $(${v}, ${v})$ detectado (ciclo de comprimento 1).`
-                    : `Explorando \`${v}\`: vizinho \`${w}\` já está na fila (Cinza) — aresta $(${v}, ${w})$ forma ciclo/cruzamento.`;
-                pushSnapshot(
-                    loopMsg,
-                    v,
-                    [],
-                    edgeId
-                );
+            } else if (edgeId && !edgeStates[edgeId]) {
+                if (w === v) {
+                    edgeStates[edgeId] = 'cycle';
+                    pushSnapshot(
+                        `Explorando \`${v}\`: laço ${eRef}${wSuffix} detectado (ciclo de comprimento 1).`,
+                        v,
+                        [],
+                        edgeId
+                    );
+                } else if (cor[w] === 'Cinza' && (isDirected || pi[v] !== w)) {
+                    edgeStates[edgeId] = 'cycle';
+                    pushSnapshot(
+                        `Explorando \`${v}\`: vizinho \`${w}\` já está na fila (Cinza) — ${edgeWord} ${eRef}${wSuffix} forma ciclo/cruzamento.`,
+                        v,
+                        [],
+                        edgeId
+                    );
+                } else if (isDirected && cor[w] === 'Preto') {
+                    edgeStates[edgeId] = 'cross';
+                    pushSnapshot(
+                        `Explorando \`${v}\`: arco ${eRef}${wSuffix} aponta para \`${w}\` já finalizado (Preto).`,
+                        v,
+                        [],
+                        edgeId
+                    );
+                }
             }
         });
 
@@ -103,7 +138,7 @@ function executarBFS(adj, nodeIds, startId, findEdgeId) {
         queue.shift();
 
         pushSnapshot(
-            `Todos os vizinhos de \`${v}\` foram verificados. Nó \`${v}\` finalizado (Preto) e removido da fila.`,
+            `Todos os ${isDirected ? 'arcos de saída' : 'vizinhos'} de \`${v}\` foram verificados. Nó \`${v}\` finalizado (Preto) e removido da fila.`,
             v,
             [v],
             null
@@ -133,7 +168,11 @@ function executarBFS(adj, nodeIds, startId, findEdgeId) {
 /**
  * Executa Busca em Profundidade (DFS) e retorna a lista completa de snapshots.
  */
-function executarDFS(adj, nodeIds, startId, findEdgeId) {
+function executarDFS(adj, nodeIds, startId, findEdgeId, options) {
+    const opts = options || {};
+    const isDirected = Boolean(opts.isDirected);
+    const edgeWord = isDirected ? 'arco' : 'aresta';
+
     const snapshots = [];
     const cor = {};
     const pi = {};
@@ -189,8 +228,9 @@ function executarDFS(adj, nodeIds, startId, findEdgeId) {
                 null
             );
         } else {
+            const wSuffix = formatWeightSuffix(incomingEdgeId, opts);
             pushSnapshot(
-                `Descendo de \`${parent}\` para \`${v}\` (Cinza): $\\pi[${v}] = ${parent}$ e $d[${v}] = ${tempo}$.`,
+                `Descendo de \`${parent}\` para \`${v}\`${wSuffix} (Cinza): $\\pi[${v}] = ${parent}$ e $d[${v}] = ${tempo}$.`,
                 v,
                 [v],
                 incomingEdgeId
@@ -200,6 +240,8 @@ function executarDFS(adj, nodeIds, startId, findEdgeId) {
         const neighbors = adj[v] || [];
         neighbors.forEach((w) => {
             const edgeId = findEdgeId(v, w);
+            const wSuffix = formatWeightSuffix(edgeId, opts);
+            const eRef = formatEdgeRef(v, w, isDirected);
 
             if (cor[w] === 'Branco') {
                 if (edgeId) {
@@ -207,17 +249,28 @@ function executarDFS(adj, nodeIds, startId, findEdgeId) {
                 }
                 pi[w] = v;
                 visitar(w, v, edgeId);
-            } else if (w !== parent && cor[w] === 'Cinza' && edgeId && !edgeStates[edgeId]) {
-                edgeStates[edgeId] = 'cycle';
-                const loopMsg = w === v
-                    ? `Nó \`${v}\` possui laço $(${v}, ${v})$ — aresta de retorno (ciclo de comprimento 1).`
-                    : `Nó \`${v}\` encontrou ancestral \`${w}\` ativo (Cinza) — aresta $(${v}, ${w})$ é de retorno (ciclo).`;
-                pushSnapshot(
-                    loopMsg,
-                    v,
-                    [],
-                    edgeId
-                );
+            } else if (edgeId && !edgeStates[edgeId]) {
+                if (cor[w] === 'Cinza' && (isDirected || w !== parent)) {
+                    edgeStates[edgeId] = 'cycle';
+                    const loopMsg = w === v
+                        ? `Nó \`${v}\` possui laço ${eRef}${wSuffix} — ${edgeWord} de retorno (ciclo de comprimento 1).`
+                        : `Nó \`${v}\` encontrou ancestral \`${w}\` ativo (Cinza) — ${edgeWord} ${eRef}${wSuffix} é de retorno (ciclo).`;
+                    pushSnapshot(
+                        loopMsg,
+                        v,
+                        [],
+                        edgeId
+                    );
+                } else if (isDirected && cor[w] === 'Preto') {
+                    edgeStates[edgeId] = 'cross';
+                    const kind = d[v] < d[w] ? 'avanço' : 'cruzamento';
+                    pushSnapshot(
+                        `Nó \`${v}\` visitou \`${w}\` já finalizado (Preto) — arco ${eRef}${wSuffix} é de ${kind}.`,
+                        v,
+                        [],
+                        edgeId
+                    );
+                }
             }
         });
 
@@ -236,7 +289,7 @@ function executarDFS(adj, nodeIds, startId, findEdgeId) {
 
     visitar(startId, null, null);
 
-    // Visita componentes desconexos restantes (corrigindo o antigo bug cor[i] == 0)
+    // Visita componentes desconexos / não alcançáveis restantes
     nodeIds.forEach((id) => {
         if (cor[id] === 'Branco') {
             visitar(id, null, null);

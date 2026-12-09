@@ -8,9 +8,13 @@
 
     // Estado principal da aplicação
     let contNode = 0;
-    let selectedNodeId = null; // Primeiro nó clicado (conectar ou excluir no 2º clique)
-    let selectedEdgeId = null; // Primeira aresta clicada (excluir no 2º clique)
+    let isDirected = false;
+    let isWeighted = false;
+    let lastEdgeWeight = 1;
+    let selectedNodeId = null; // Primeiro nó clicado (conectar ou laço no 2º clique)
+    let selectedEdgeId = null; // Primeira aresta clicada (editar peso ou excluir no 2º clique)
     let contextNodeId = null;  // Nó aberto no menu de botão direito
+    let contextEdgeId = null;  // Aresta aberta no menu de botão direito
 
     let selectedAlgo = 'BFS';
     let currentStep = 0;
@@ -48,6 +52,8 @@
 
         btnPresets: document.getElementById('btn-presets'),
         presetsMenu: document.getElementById('presets-menu'),
+        btnToggleDirected: document.getElementById('btn-toggle-directed'),
+        btnToggleWeighted: document.getElementById('btn-toggle-weighted'),
         btnClear: document.getElementById('btn-clear'),
         btnExport: document.getElementById('btn-export'),
         btnTheme: document.getElementById('btn-theme'),
@@ -65,6 +71,8 @@
         segmentBtns: document.querySelectorAll('.segment-btn'),
         algoHint: document.getElementById('algo-hint'),
         algoFormulaBar: document.getElementById('algo-formula-bar'),
+        weightedAlgoNote: document.getElementById('weighted-algo-note'),
+        legendCross: document.getElementById('legend-cross'),
         nodeSelect: document.getElementById('node'),
         btnRunAlgo: document.getElementById('btn-run-algo'),
         btnResetColor: document.getElementById('btn-reset-color'),
@@ -95,6 +103,15 @@
         btnContextStart: document.getElementById('btn-context-start'),
         btnContextDelete: document.getElementById('btn-context-delete'),
 
+        edgeContextMenu: document.getElementById('optionsEdge'),
+        contextEdgeTitle: document.getElementById('context-edge-title'),
+        btnCloseEdgeContext: document.getElementById('btn-close-edge-context'),
+        edgeWeightInput: document.getElementById('edge-weight-input'),
+        btnSaveEdgeWeight: document.getElementById('btn-save-edge-weight'),
+        weightQuickChips: document.getElementById('weight-quick-chips'),
+        btnEdgeReverse: document.getElementById('btn-edge-reverse'),
+        btnEdgeDelete: document.getElementById('btn-edge-delete'),
+
         btnZoomOut: document.getElementById('btn-zoom-out'),
         btnZoomIn: document.getElementById('btn-zoom-in'),
         btnZoomFit: document.getElementById('btn-zoom-fit'),
@@ -103,6 +120,10 @@
 
         statusPill: document.getElementById('status-pill'),
         statusText: document.getElementById('status-text'),
+        statusEdgeTools: document.getElementById('status-edge-tools'),
+        statusWeightInput: document.getElementById('status-weight-input'),
+        btnStatusWeightSave: document.getElementById('btn-status-weight-save'),
+        btnStatusReverse: document.getElementById('btn-status-reverse'),
         btnCancelSelection: document.getElementById('btn-cancel-selection'),
         toast: document.getElementById('toast')
     };
@@ -130,9 +151,7 @@
                     'font-weight': 600,
                     'text-valign': 'center',
                     'text-halign': 'center',
-                    'overlay-opacity': 0,
-                    'transition-property': 'background-color, border-color, border-width, color',
-                    'transition-duration': '0.16s'
+                    'overlay-opacity': 0
                 }
             },
             // Cores customizadas pelo usuário (via menu de botão direito)
@@ -225,25 +244,39 @@
                     'overlay-opacity': 0
                 }
             },
-            // Arestas
+            // Arestas / Arcos
             {
                 selector: 'edge',
                 style: {
                     'width': 2.6,
                     'line-color': isDark ? '#475569' : '#94a3b8',
+                    'target-arrow-shape': isDirected ? 'triangle' : 'none',
+                    'target-arrow-color': isDark ? '#475569' : '#94a3b8',
+                    'arrow-scale': 1.08,
                     'curve-style': 'bezier',
                     'loop-direction': '-45deg',
                     'loop-sweep': '55deg',
                     'control-point-step-size': 48,
-                    'overlay-opacity': 0,
-                    'transition-property': 'line-color, width',
-                    'transition-duration': '0.16s'
+                    'label': isWeighted ? 'data(weight)' : '',
+                    'font-family': 'JetBrains Mono, monospace',
+                    'font-size': 12,
+                    'font-weight': 600,
+                    'color': isDark ? '#f8fafc' : '#0f172a',
+                    'text-background-color': isDark ? '#111827' : '#ffffff',
+                    'text-background-opacity': isWeighted ? 0.94 : 0,
+                    'text-background-shape': 'roundrectangle',
+                    'text-background-padding': '3px',
+                    'text-border-width': isWeighted ? 1 : 0,
+                    'text-border-color': isDark ? '#334155' : '#cbd5e1',
+                    'edge-text-rotation': 'none',
+                    'overlay-opacity': 0
                 }
             },
             {
                 selector: 'edge.edge-selected',
                 style: {
                     'line-color': '#dc2626',
+                    'target-arrow-color': '#dc2626',
                     'width': 4,
                     'overlay-color': '#dc2626',
                     'overlay-padding': 5,
@@ -254,6 +287,7 @@
                 selector: 'edge.edge-tree',
                 style: {
                     'line-color': '#10b981',
+                    'target-arrow-color': '#10b981',
                     'width': 4,
                     'line-style': 'solid'
                 }
@@ -262,8 +296,18 @@
                 selector: 'edge.edge-cycle',
                 style: {
                     'line-color': '#f59e0b',
+                    'target-arrow-color': '#f59e0b',
                     'width': 3.2,
                     'line-style': 'dashed'
+                }
+            },
+            {
+                selector: 'edge.edge-cross',
+                style: {
+                    'line-color': '#8b5cf6',
+                    'target-arrow-color': '#8b5cf6',
+                    'width': 3,
+                    'line-style': 'dotted'
                 }
             },
             {
@@ -344,7 +388,11 @@
 
     function renderStaticMath() {
         if (dom.emptyMathBadge) {
-            dom.emptyMathBadge.innerHTML = renderMath('G = (V, E)', 'G = (V, E)');
+            let tex = 'G = (V, E)';
+            if (isDirected && isWeighted) tex = 'D = (V, A, w)';
+            else if (isDirected) tex = 'D = (V, A)';
+            else if (isWeighted) tex = 'G = (V, E, w)';
+            dom.emptyMathBadge.innerHTML = renderMath(tex, tex);
         }
         renderAlgoFormulas(selectedAlgo);
         if (matrizEstado.length > 0) {
@@ -372,9 +420,19 @@
         const found = cy.edges().filter((edge) => {
             const s = edge.source().id();
             const t = edge.target().id();
+            if (isDirected) {
+                return s === uStr && t === vStr;
+            }
             return (s === uStr && t === vStr) || (s === vStr && t === uStr);
         });
         return found.length > 0 ? found[0].id() : null;
+    }
+
+    function getEdgeWeight(edgeId) {
+        const edge = cy.$id(edgeId);
+        if (!edge.length) return 1;
+        const w = edge.data('weight');
+        return w !== undefined && w !== null ? w : 1;
     }
 
     function makeListaAdj() {
@@ -389,7 +447,7 @@
             const s = edge.source().id();
             const t = edge.target().id();
             if (adj[s] && !adj[s].includes(t)) adj[s].push(t);
-            if (adj[t] && !adj[t].includes(s)) adj[t].push(s);
+            if (!isDirected && adj[t] && !adj[t].includes(s)) adj[t].push(s);
         });
 
         nodeIds.forEach((id) => {
@@ -413,24 +471,34 @@
 
     function updateStatusBar() {
         dom.statusPill.classList.remove('is-linking', 'is-deleting');
+        dom.statusEdgeTools.hidden = true;
+        dom.btnStatusReverse.hidden = true;
 
         if (selectedNodeId !== null) {
+            const edgeNoun = isDirected ? 'arco' : 'aresta';
             dom.statusPill.classList.add('is-linking');
-            dom.statusText.textContent = `Nó ${selectedNodeId} selecionado · Clique em outro nó para aresta, ou novamente em ${selectedNodeId} para criar laço`;
+            dom.statusText.textContent = `Nó ${selectedNodeId} selecionado · Clique em outro nó para ${edgeNoun}, ou novamente em ${selectedNodeId} para laço`;
             dom.btnCancelSelection.hidden = false;
         } else if (selectedEdgeId !== null) {
             const edge = cy.$id(selectedEdgeId);
             const isLoop = edge.length && edge.source().id() === edge.target().id();
+            const sep = isDirected ? ' → ' : '–';
             const label = edge.length
-                ? (isLoop ? `(${edge.source().id()})` : `(${edge.source().id()}–${edge.target().id()})`)
+                ? (isLoop ? `(${edge.source().id()})` : `(${edge.source().id()}${sep}${edge.target().id()})`)
                 : '';
+            const noun = isLoop ? 'Laço' : (isDirected ? 'Arco' : 'Aresta');
             dom.statusPill.classList.add('is-deleting');
-            dom.statusText.textContent = isLoop
-                ? `Laço ${label} selecionado · Clique novamente para excluir`
-                : `Aresta ${label} selecionada · Clique novamente para excluir`;
+            dom.statusText.textContent = `${noun} ${label} · 2º clique exclui`;
+
+            if (edge.length) {
+                dom.statusWeightInput.value = String(getEdgeWeight(selectedEdgeId));
+                dom.statusEdgeTools.hidden = false;
+                dom.btnStatusReverse.hidden = !(isDirected && !isLoop);
+            }
             dom.btnCancelSelection.hidden = false;
         } else {
-            dom.statusText.textContent = '1 clique: nó · A → B: aresta · 2× nó: laço · Botão direito: excluir nó';
+            const edgeNoun = isDirected ? 'arco' : 'aresta';
+            dom.statusText.textContent = `1 clique: nó · A → B: ${edgeNoun} · 2× nó: laço · Botão direito: opções`;
             dom.btnCancelSelection.hidden = true;
         }
     }
@@ -438,9 +506,12 @@
     function syncGraphUI() {
         const nodeIds = getSortedNodeIds();
         const edgeCount = cy.edges().length;
+        const edgeWord = isDirected
+            ? (edgeCount === 1 ? 'arco' : 'arcos')
+            : (edgeCount === 1 ? 'aresta' : 'arestas');
 
         dom.emptyState.hidden = nodeIds.length > 0;
-        dom.graphStats.textContent = `${nodeIds.length} ${nodeIds.length === 1 ? 'nó' : 'nós'} · ${edgeCount} ${edgeCount === 1 ? 'aresta' : 'arestas'}`;
+        dom.graphStats.textContent = `${nodeIds.length} ${nodeIds.length === 1 ? 'nó' : 'nós'} · ${edgeCount} ${edgeWord}`;
 
         // Atualiza o seletor de nó inicial preservando a escolha atual se ainda existir
         const previousVal = dom.nodeSelect.value;
@@ -478,6 +549,143 @@
     function closeContextMenu() {
         dom.contextMenu.hidden = true;
         contextNodeId = null;
+        dom.edgeContextMenu.hidden = true;
+        contextEdgeId = null;
+    }
+
+    function syncGraphModeUI() {
+        dom.btnToggleDirected.classList.toggle('is-active', isDirected);
+        dom.btnToggleDirected.setAttribute('aria-pressed', isDirected ? 'true' : 'false');
+
+        dom.btnToggleWeighted.classList.toggle('is-active', isWeighted);
+        dom.btnToggleWeighted.setAttribute('aria-pressed', isWeighted ? 'true' : 'false');
+
+        dom.weightedAlgoNote.hidden = !isWeighted;
+        dom.legendCross.hidden = !isDirected;
+
+        cy.style(buildCyStyle(dom.body.dataset.theme || 'light'));
+        renderStaticMath();
+        syncGraphUI();
+        updateStatusBar();
+    }
+
+    function setDirectedMode(nextDirected, silent) {
+        if (isDirected === nextDirected) return;
+
+        invalidateSimulationIfRunning();
+        clearSelection();
+        closeContextMenu();
+        isDirected = nextDirected;
+
+        let mergedCount = 0;
+        if (!isDirected) {
+            // Ao voltar para não direcionado, remove arcos antiparalelos duplicados
+            const seenPairs = new Set();
+            const toRemove = [];
+            cy.edges().forEach((edge) => {
+                const s = edge.source().id();
+                const t = edge.target().id();
+                const key = Number(s) <= Number(t) ? `${s}::${t}` : `${t}::${s}`;
+                if (seenPairs.has(key)) {
+                    toRemove.push(edge);
+                } else {
+                    seenPairs.add(key);
+                }
+            });
+            toRemove.forEach((edge) => {
+                cy.remove(edge);
+                mergedCount++;
+            });
+        }
+
+        syncGraphModeUI();
+        if (!silent) {
+            if (isDirected) {
+                showToast('Modo direcionado (dígrafo) ativado.');
+            } else if (mergedCount > 0) {
+                showToast(`Modo não direcionado ativado (${mergedCount} arco(s) inverso(s) unificado(s)).`);
+            } else {
+                showToast('Modo não direcionado ativado.');
+            }
+        }
+    }
+
+    function setWeightedMode(nextWeighted, silent) {
+        if (isWeighted === nextWeighted) return;
+
+        isWeighted = nextWeighted;
+        cy.edges().forEach((edge) => {
+            if (edge.data('weight') === undefined || edge.data('weight') === null) {
+                edge.data('weight', 1);
+            }
+        });
+
+        syncGraphModeUI();
+        if (!silent) {
+            showToast(isWeighted
+                ? 'Modo ponderado ativado · Clique direito na aresta para editar o peso.'
+                : 'Modo não ponderado ativado.');
+        }
+    }
+
+    function updateEdgeWeight(edgeId, rawValue) {
+        const edge = cy.$id(edgeId);
+        if (!edge.length) return false;
+
+        const parsed = Number(rawValue);
+        if (!Number.isFinite(parsed)) {
+            showToast('Informe um valor numérico válido para o peso.');
+            return false;
+        }
+
+        invalidateSimulationIfRunning();
+        edge.data('weight', parsed);
+        lastEdgeWeight = parsed;
+
+        if (!isWeighted) {
+            isWeighted = true;
+            syncGraphModeUI();
+        } else {
+            updateStatusBar();
+        }
+        showToast(`Peso atualizado para ${parsed}.`);
+        return true;
+    }
+
+    function reverseEdge(edgeId) {
+        if (!isDirected) return false;
+        const edge = cy.$id(edgeId);
+        if (!edge.length) return false;
+
+        const s = edge.source().id();
+        const t = edge.target().id();
+        if (s === t) return false;
+
+        const reverseExisting = findEdgeId(t, s);
+        if (reverseExisting) {
+            showToast(`Já existe o arco inverso (${t} → ${s}).`);
+            return false;
+        }
+
+        const weight = getEdgeWeight(edgeId);
+        invalidateSimulationIfRunning();
+        const wasSelected = selectedEdgeId === edgeId;
+        cy.remove(edge);
+
+        const newId = `e-${t}-${s}`;
+        const added = cy.add({
+            group: 'edges',
+            data: { id: newId, source: t, target: s, weight: weight }
+        });
+
+        if (wasSelected) {
+            selectedEdgeId = newId;
+            added.addClass('edge-selected');
+        }
+        syncGraphUI();
+        updateStatusBar();
+        showToast(`Arco invertido para ${t} → ${s}.`);
+        return true;
     }
 
     function closePopovers() {
@@ -557,7 +765,9 @@
             showToast(
                 isLoop
                     ? `Já existe um laço no nó ${clickedId}.`
-                    : `Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`
+                    : isDirected
+                        ? `Já existe o arco ${selectedNodeId} → ${clickedId}.`
+                        : `Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`
             );
             clearSelection();
             return;
@@ -567,7 +777,12 @@
         const edgeId = `e-${selectedNodeId}-${clickedId}`;
         cy.add({
             group: 'edges',
-            data: { id: edgeId, source: selectedNodeId, target: clickedId }
+            data: {
+                id: edgeId,
+                source: selectedNodeId,
+                target: clickedId,
+                weight: lastEdgeWeight
+            }
         });
 
         clearSelection();
@@ -634,10 +849,51 @@
         dom.contextMenu.hidden = false;
     });
 
+    // Botão direito na aresta / arco -> menu contextual (peso, inverter direção, excluir)
+    cy.on('cxttap', 'edge', function (evt) {
+        closePopovers();
+        closeContextMenu();
+        clearSelection();
+
+        const edge = evt.target;
+        contextEdgeId = edge.id();
+
+        const s = edge.source().id();
+        const t = edge.target().id();
+        const isLoop = s === t;
+        const sep = isDirected ? ' → ' : '–';
+
+        dom.contextEdgeTitle.textContent = isLoop
+            ? `Laço (${s})`
+            : `${isDirected ? 'Arco' : 'Aresta'} ${s}${sep}${t}`;
+        dom.edgeWeightInput.value = String(getEdgeWeight(contextEdgeId));
+        dom.btnEdgeReverse.hidden = !(isDirected && !isLoop);
+        dom.btnEdgeDelete.lastChild.textContent = isLoop
+            ? ' Excluir laço'
+            : (isDirected ? ' Excluir arco' : ' Excluir aresta');
+
+        const rendered = evt.renderedPosition || { x: 180, y: 180 };
+        const rect = dom.cyContainer.getBoundingClientRect();
+        const menuW = 244;
+        const menuH = isDirected && !isLoop ? 226 : 192;
+        const rawX = rect.left + rendered.x + 12;
+        const rawY = rect.top + rendered.y + 12;
+
+        const left = Math.max(12, Math.min(rawX, rect.right - menuW - 12));
+        const top = Math.max(12, Math.min(rawY, rect.bottom - menuH - 12));
+
+        dom.edgeContextMenu.style.left = `${left}px`;
+        dom.edgeContextMenu.style.top = `${top}px`;
+        dom.edgeContextMenu.hidden = false;
+
+        dom.edgeWeightInput.focus();
+        dom.edgeWeightInput.select();
+    });
+
     cy.on('zoom', updateZoomLabel);
 
     // =========================================================================
-    // Menu Contextual do Nó
+    // Menu Contextual do Nó e da Aresta
     // =========================================================================
 
     const COLOR_CLASSES = ['color-blue', 'color-emerald', 'color-amber', 'color-red', 'color-violet'];
@@ -680,6 +936,53 @@
     });
 
     dom.btnCloseContext.addEventListener('click', closeContextMenu);
+
+    // Menu Contextual da Aresta / Arco
+    dom.btnCloseEdgeContext.addEventListener('click', closeContextMenu);
+
+    dom.btnSaveEdgeWeight.addEventListener('click', function () {
+        if (contextEdgeId === null) return;
+        if (updateEdgeWeight(contextEdgeId, dom.edgeWeightInput.value)) {
+            closeContextMenu();
+        }
+    });
+
+    dom.edgeWeightInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (contextEdgeId !== null && updateEdgeWeight(contextEdgeId, dom.edgeWeightInput.value)) {
+                closeContextMenu();
+            }
+        } else if (e.key === 'Escape') {
+            closeContextMenu();
+        }
+    });
+
+    dom.weightQuickChips.addEventListener('click', function (e) {
+        const chip = e.target.closest('.weight-chip');
+        if (!chip || contextEdgeId === null) return;
+        if (updateEdgeWeight(contextEdgeId, chip.dataset.weight)) {
+            closeContextMenu();
+        }
+    });
+
+    dom.btnEdgeReverse.addEventListener('click', function () {
+        if (contextEdgeId === null) return;
+        const targetEdge = contextEdgeId;
+        closeContextMenu();
+        reverseEdge(targetEdge);
+    });
+
+    dom.btnEdgeDelete.addEventListener('click', function () {
+        if (contextEdgeId === null) return;
+        const edge = cy.$id(contextEdgeId);
+        closeContextMenu();
+        if (edge.length) {
+            invalidateSimulationIfRunning();
+            cy.remove(edge);
+            syncGraphUI();
+        }
+    });
 
     // =========================================================================
     // Painel de Algoritmos e Renderização dos Estados (Ant / Prox)
@@ -728,7 +1031,7 @@
 
     function clearAlgorithmClasses() {
         cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active');
-        cy.edges().removeClass('edge-tree edge-cycle edge-active');
+        cy.edges().removeClass('edge-tree edge-cycle edge-cross edge-active');
     }
 
     function stopAutoPlay() {
@@ -889,7 +1192,9 @@
             const edge = cy.$id(edgeId);
             if (!edge.length) return;
             const kind = snap.edgeStates[edgeId];
-            edge.addClass(kind === 'tree' ? 'edge-tree' : 'edge-cycle');
+            if (kind === 'tree') edge.addClass('edge-tree');
+            else if (kind === 'cross') edge.addClass('edge-cross');
+            else edge.addClass('edge-cycle');
         });
 
         if (snap.activeEdge) {
@@ -913,9 +1218,15 @@
             return;
         }
 
+        const algoOptions = {
+            isDirected: isDirected,
+            isWeighted: isWeighted,
+            getEdgeWeight: getEdgeWeight
+        };
+
         matrizEstado = selectedAlgo === 'BFS'
-            ? executarBFS(adj, nodeIds, startId, findEdgeId)
-            : executarDFS(adj, nodeIds, startId, findEdgeId);
+            ? executarBFS(adj, nodeIds, startId, findEdgeId, algoOptions)
+            : executarDFS(adj, nodeIds, startId, findEdgeId, algoOptions);
 
         dom.algoEmptyHint.hidden = true;
         dom.algoResults.hidden = false;
@@ -1003,6 +1314,31 @@
                 ['2', '5'], ['5', '8']
             ]
         },
+        directedWeighted: {
+            label: 'Dígrafo Ponderado',
+            directed: true,
+            weighted: true,
+            nodes: [
+                { id: '0', x: 120, y: 240, color: 'blue' },
+                { id: '1', x: 270, y: 120 },
+                { id: '2', x: 270, y: 360 },
+                { id: '3', x: 450, y: 120 },
+                { id: '4', x: 450, y: 360 },
+                { id: '5', x: 600, y: 240, color: 'emerald' }
+            ],
+            edges: [
+                ['0', '1', 4],
+                ['0', '2', 2],
+                ['1', '2', 1],
+                ['2', '1', 3],
+                ['1', '3', 5],
+                ['2', '4', 7],
+                ['3', '4', 2],
+                ['3', '5', 6],
+                ['4', '5', 3],
+                ['4', '0', 8]
+            ]
+        },
         p4Reducible: {
             label: 'P₄-Redutível',
             // (P4 ∪ P4) ⋈ K1: vértice universal 0 ligado a dois P4 induzidos disjuntos (1-2-3-4 e 5-6-7-8)
@@ -1074,6 +1410,9 @@
 
         cy.elements().remove();
 
+        isDirected = Boolean(preset.directed);
+        isWeighted = Boolean(preset.weighted);
+
         const elements = [];
         preset.nodes.forEach((n) => {
             const color = n.color || 'default';
@@ -1084,15 +1423,17 @@
                 position: { x: n.x, y: n.y }
             });
         });
-        preset.edges.forEach(([s, t]) => {
+        preset.edges.forEach(([s, t, w]) => {
             elements.push({
                 group: 'edges',
-                data: { id: `e-${s}-${t}`, source: s, target: t }
+                data: { id: `e-${s}-${t}`, source: s, target: t, weight: w !== undefined ? w : 1 }
             });
         });
 
         cy.add(elements);
         contNode = preset.nodes.length;
+
+        syncGraphModeUI();
 
         // Centraliza com folga para o painel lateral e barras flutuantes
         cy.fit(cy.elements(), 110);
@@ -1101,7 +1442,6 @@
             cy.center(cy.elements());
         }
         updateZoomLabel();
-        syncGraphUI();
         showToast(`${preset.label} carregado na lousa.`);
     }
 
@@ -1165,6 +1505,35 @@
         const item = e.target.closest('[data-preset]');
         if (item) {
             loadPreset(item.dataset.preset);
+        }
+    });
+
+    dom.btnToggleDirected.addEventListener('click', function () {
+        setDirectedMode(!isDirected, false);
+    });
+
+    dom.btnToggleWeighted.addEventListener('click', function () {
+        setWeightedMode(!isWeighted, false);
+    });
+
+    dom.btnStatusWeightSave.addEventListener('click', function () {
+        if (selectedEdgeId !== null) {
+            updateEdgeWeight(selectedEdgeId, dom.statusWeightInput.value);
+        }
+    });
+
+    dom.statusWeightInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && selectedEdgeId !== null) {
+            e.preventDefault();
+            updateEdgeWeight(selectedEdgeId, dom.statusWeightInput.value);
+        } else if (e.key === 'Escape') {
+            clearSelection();
+        }
+    });
+
+    dom.btnStatusReverse.addEventListener('click', function () {
+        if (selectedEdgeId !== null) {
+            reverseEdge(selectedEdgeId);
         }
     });
 
@@ -1272,7 +1641,7 @@
         if (!e.target.closest('.dropdown-wrap') && !e.target.closest('#help-popover') && !e.target.closest('#btn-help')) {
             closePopovers();
         }
-        if (!e.target.closest('#optionsNode')) {
+        if (!e.target.closest('#optionsNode') && !e.target.closest('#optionsEdge')) {
             closeContextMenu();
         }
     });

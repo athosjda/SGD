@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/style.css?v=2" />
 </head>
 
 <body data-theme="light">
@@ -91,6 +91,10 @@
                                 <strong>Grade 3×3</strong>
                                 <span>9 nós · ótimo para visualizar camadas do BFS</span>
                             </button>
+                            <button type="button" class="dropdown-item" data-preset="directedWeighted" role="menuitem">
+                                <strong>Dígrafo Ponderado</strong>
+                                <span>6 nós · arcos direcionados com pesos e ciclo</span>
+                            </button>
                             <div class="dropdown-divider" role="separator"></div>
                             <div class="dropdown-header">Classes de grafos (P₄)</div>
                             <button type="button" class="dropdown-item" data-preset="p4Reducible" role="menuitem">
@@ -103,6 +107,18 @@
                             </button>
                         </div>
                     </div>
+
+                    <span class="toolbar-divider" aria-hidden="true"></span>
+
+                    <button type="button" id="btn-toggle-directed" class="icon-text-btn mode-toggle-btn" aria-pressed="false" title="Alternar arestas direcionadas (dígrafo)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg>
+                        <span class="hide-compact">Direcionado</span>
+                    </button>
+
+                    <button type="button" id="btn-toggle-weighted" class="icon-text-btn mode-toggle-btn" aria-pressed="false" title="Alternar arestas ponderadas (exibir e editar pesos)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                        <span class="hide-compact">Ponderado</span>
+                    </button>
 
                     <span class="toolbar-divider" aria-hidden="true"></span>
 
@@ -137,6 +153,7 @@
                         <li><kbd>Nó A → Nó B</kbd><span>Criar aresta entre os nós</span></li>
                         <li><kbd>2 cliques no nó</kbd><span>Criar laço (loop) no nó</span></li>
                         <li><kbd>2 cliques na aresta</kbd><span>Excluir aresta ou laço</span></li>
+                        <li><kbd>Botão direito na aresta</kbd><span>Editar peso, inverter ou excluir</span></li>
                         <li><kbd>Botão direito no nó</kbd><span>Mudar cor, início ou excluir nó</span></li>
                         <li><kbd>Arrastar</kbd><span>Mover nó ou navegar pela lousa</span></li>
                         <li><kbd>←</kbd> / <kbd>→</kbd><span>Passo anterior (Ant) / próximo (Prox)</span></li>
@@ -175,7 +192,13 @@
 
             <div id="status-pill" class="surface-pill status-pill" aria-live="polite">
                 <span id="status-dot" class="status-dot"></span>
-                <span id="status-text" class="status-text">1 clique: nó · A → B: aresta · 2× nó: laço · Botão direito: excluir nó</span>
+                <span id="status-text" class="status-text">1 clique: nó · A → B: aresta · 2× nó: laço · Botão direito: opções</span>
+                <div id="status-edge-tools" class="status-edge-tools" hidden>
+                    <label class="status-weight-label" for="status-weight-input">w</label>
+                    <input type="number" id="status-weight-input" class="status-weight-input" step="any" aria-label="Peso da aresta selecionada" />
+                    <button type="button" id="btn-status-weight-save" class="status-action-btn">OK</button>
+                    <button type="button" id="btn-status-reverse" class="status-action-btn" title="Inverter direção do arco" hidden>⇄</button>
+                </div>
                 <button type="button" id="btn-cancel-selection" class="status-cancel-btn" hidden>Cancelar</button>
             </div>
         </div>
@@ -212,6 +235,40 @@
         </div>
     </div>
 
+    <!-- Menu Contextual da Aresta / Arco (Botão Direito) -->
+    <div id="optionsEdge" class="node-context-menu edge-context-menu" role="menu" hidden>
+        <div class="context-header">
+            <span id="context-edge-title">Aresta 0–1</span>
+            <button type="button" id="btn-close-edge-context" class="icon-btn icon-btn-sm" aria-label="Fechar menu da aresta">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div class="context-section">
+            <label for="edge-weight-input" class="context-label">Peso da aresta</label>
+            <div class="weight-input-row">
+                <input type="number" id="edge-weight-input" class="weight-input" step="any" value="1" />
+                <button type="button" id="btn-save-edge-weight" class="btn btn-primary btn-sm">Aplicar</button>
+            </div>
+            <div class="weight-quick-chips" id="weight-quick-chips">
+                <button type="button" class="weight-chip" data-weight="1">1</button>
+                <button type="button" class="weight-chip" data-weight="2">2</button>
+                <button type="button" class="weight-chip" data-weight="5">5</button>
+                <button type="button" class="weight-chip" data-weight="10">10</button>
+                <button type="button" class="weight-chip" data-weight="-1">-1</button>
+            </div>
+        </div>
+        <div class="context-actions">
+            <button type="button" id="btn-edge-reverse" class="context-action-btn" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+                Inverter direção
+            </button>
+            <button type="button" id="btn-edge-delete" class="context-action-btn danger">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                Excluir aresta
+            </button>
+        </div>
+    </div>
+
     <!-- Barra Lateral Flutuante de Algoritmos e Pilha de Estados -->
     <aside id="algo-sidebar" class="algo-sidebar" aria-label="Painel de algoritmos" hidden>
         <div class="sidebar-header">
@@ -240,6 +297,7 @@
                 </div>
                 <p id="algo-hint" class="algo-hint">Explora o grafo em camadas usando uma fila (FIFO), calculando a menor distância em arestas.</p>
                 <div id="algo-formula-bar" class="algo-formula-bar" aria-label="Notação matemática do algoritmo"></div>
+                <p id="weighted-algo-note" class="weighted-algo-note" hidden>Grafo ponderado ativo: BFS e DFS percorrem a topologia sem otimizar pelos pesos das arestas.</p>
 
                 <div class="start-node-row">
                     <div class="select-wrap">
@@ -328,6 +386,7 @@
                     <div class="legend-item"><span class="legend-dot dot-black"></span>Preto (finalizado)</div>
                     <div class="legend-item"><span class="legend-line line-tree"></span>Aresta de árvore</div>
                     <div class="legend-item"><span class="legend-line line-cycle"></span>Retorno / ciclo</div>
+                    <div class="legend-item" id="legend-cross" hidden><span class="legend-line line-cross"></span>Avanço / cruzamento</div>
                 </div>
             </section>
         </div>
@@ -338,8 +397,8 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js"></script>
-    <script src="js/code.js"></script>
+    <script src="js/algortmos.js?v=2"></script>
+    <script src="js/code.js?v=2"></script>
 </body>
 
 </html>
