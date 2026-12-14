@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css?v=3" />
+    <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 
 <body data-theme="light">
@@ -285,7 +285,7 @@
             <!-- Configuração do Algoritmo -->
             <section class="panel-section">
                 <div class="field-label">Modo / Algoritmo</div>
-                <div class="segmented-control segmented-control-3" role="tablist" aria-label="Escolha o algoritmo ou verificador">
+                <div class="segmented-control segmented-control-2x2" role="tablist" aria-label="Escolha o algoritmo ou verificador">
                     <button type="button" class="segment-btn is-active" data-algo="BFS" role="tab" aria-selected="true">
                         <span>BFS</span>
                         <small>Largura</small>
@@ -293,6 +293,10 @@
                     <button type="button" class="segment-btn" data-algo="DFS" role="tab" aria-selected="false">
                         <span>DFS</span>
                         <small>Profundidade</small>
+                    </button>
+                    <button type="button" class="segment-btn" data-algo="DIJKSTRA" role="tab" aria-selected="false">
+                        <span>Dijkstra</span>
+                        <small>Caminho mínimo</small>
                     </button>
                     <button type="button" class="segment-btn" data-algo="ROLE" role="tab" aria-selected="false">
                         <span>Papéis</span>
@@ -315,6 +319,15 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                             Executar
                         </button>
+                    </div>
+
+                    <div id="target-node-row" class="target-node-row" hidden>
+                        <div class="select-wrap">
+                            <label for="node-target" class="field-label">Nó destino (opcional)</label>
+                            <select id="node-target" class="field-select">
+                                <option value="">Todos (árvore de caminhos mínimos)</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="secondary-actions">
@@ -469,12 +482,13 @@
 
                 <!-- Legenda -->
                 <div class="legend-grid">
-                    <div class="legend-item"><span class="legend-dot dot-white"></span>Branco (não visitado)</div>
-                    <div class="legend-item"><span class="legend-dot dot-gray"></span>Cinza (descoberto)</div>
-                    <div class="legend-item"><span class="legend-dot dot-black"></span>Preto (finalizado)</div>
-                    <div class="legend-item"><span class="legend-line line-tree"></span>Aresta de árvore</div>
-                    <div class="legend-item"><span class="legend-line line-cycle"></span>Retorno / ciclo</div>
+                    <div class="legend-item"><span class="legend-dot dot-white"></span><span id="legend-white-label">Branco (não visitado)</span></div>
+                    <div class="legend-item"><span class="legend-dot dot-gray"></span><span id="legend-gray-label">Cinza (descoberto)</span></div>
+                    <div class="legend-item"><span class="legend-dot dot-black"></span><span id="legend-black-label">Preto (finalizado)</span></div>
+                    <div class="legend-item"><span class="legend-line line-tree"></span><span id="legend-tree-label">Aresta de árvore</span></div>
+                    <div class="legend-item"><span class="legend-line line-cycle"></span><span id="legend-cycle-label">Retorno / ciclo</span></div>
                     <div class="legend-item" id="legend-cross" hidden><span class="legend-line line-cross"></span>Avanço / cruzamento</div>
+                    <div class="legend-item" id="legend-path" hidden><span class="legend-line line-path"></span>Caminho mínimo</div>
                 </div>
             </section>
         </div>
@@ -485,8 +499,8 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js?v=3"></script>
-    <script src="js/code.js?v=3"></script>
+    <script src="js/algortmos.js?v=4"></script>
+    <script src="js/code.js?v=4"></script>
 </body>
 
 </html>

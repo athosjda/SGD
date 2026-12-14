@@ -960,6 +960,15 @@ body[data-theme="dark"] .mode-toggle-btn.is-active {
     grid-template-columns: repeat(3, 1fr);
 }
 
+.segmented-control-2x2 {
+    grid-template-columns: repeat(2, 1fr);
+}
+
+.target-node-row {
+    display: flex;
+    flex-direction: column;
+}
+
 .traversal-config {
     display: flex;
     flex-direction: column;
@@ -1358,6 +1367,17 @@ body[data-theme="dark"] .dot-black {
 
 .line-cross {
     background: repeating-linear-gradient(90deg, #8b5cf6 0 2px, transparent 2px 5px);
+}
+
+.line-path {
+    background: var(--accent);
+    height: 4px;
+}
+
+.ds-chip small {
+    font-weight: 500;
+    opacity: 0.8;
+    margin-left: 3px;
 }
 
 /* ==========================================================================
