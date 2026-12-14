@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css?v=4" />
+    <link rel="stylesheet" href="css/style.css?v=5" />
 </head>
 
 <body data-theme="light">
@@ -94,6 +94,10 @@
                             <button type="button" class="dropdown-item" data-preset="directedWeighted" role="menuitem">
                                 <strong>Dígrafo Ponderado</strong>
                                 <span>6 nós · arcos direcionados com pesos e ciclo</span>
+                            </button>
+                            <button type="button" class="dropdown-item" data-preset="negativeWeights" role="menuitem">
+                                <strong>Pesos Negativos (CLRS)</strong>
+                                <span>5 nós · clássico para Bellman-Ford (w &lt; 0)</span>
                             </button>
                             <div class="dropdown-divider" role="separator"></div>
                             <div class="dropdown-header">Classes de grafos (P₄)</div>
@@ -298,9 +302,13 @@
                         <span>Dijkstra</span>
                         <small>Caminho mínimo</small>
                     </button>
-                    <button type="button" class="segment-btn" data-algo="ROLE" role="tab" aria-selected="false">
+                    <button type="button" class="segment-btn" data-algo="BELLMAN_FORD" role="tab" aria-selected="false">
+                        <span>Bellman-Ford</span>
+                        <small>Pesos negativos</small>
+                    </button>
+                    <button type="button" class="segment-btn segment-btn-wide" data-algo="ROLE" role="tab" aria-selected="false">
                         <span>Papéis</span>
-                        <small>Grafo R</small>
+                        <small>Grafo de Papel R</small>
                     </button>
                 </div>
                 <p id="algo-hint" class="algo-hint">Explora o grafo em camadas usando uma fila (FIFO), calculando a menor distância em arestas.</p>
@@ -489,6 +497,7 @@
                     <div class="legend-item"><span class="legend-line line-cycle"></span><span id="legend-cycle-label">Retorno / ciclo</span></div>
                     <div class="legend-item" id="legend-cross" hidden><span class="legend-line line-cross"></span>Avanço / cruzamento</div>
                     <div class="legend-item" id="legend-path" hidden><span class="legend-line line-path"></span>Caminho mínimo</div>
+                    <div class="legend-item" id="legend-neg-cycle" hidden><span class="legend-line line-role-forbidden"></span>Ciclo negativo</div>
                 </div>
             </section>
         </div>
@@ -499,8 +508,8 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js?v=4"></script>
-    <script src="js/code.js?v=4"></script>
+    <script src="js/algortmos.js?v=5"></script>
+    <script src="js/code.js?v=5"></script>
 </body>
 
 </html>

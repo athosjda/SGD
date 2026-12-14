@@ -964,6 +964,14 @@ body[data-theme="dark"] .mode-toggle-btn.is-active {
     grid-template-columns: repeat(2, 1fr);
 }
 
+.segment-btn-wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    padding: 7px 10px;
+}
+
 .target-node-row {
     display: flex;
     flex-direction: column;
@@ -1224,6 +1232,17 @@ body[data-theme="dark"] .mode-toggle-btn.is-active {
     background: var(--accent);
     border-color: var(--accent);
     color: #ffffff;
+}
+
+.ds-chip.is-danger {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
+.step-description.is-danger {
+    background: var(--danger-soft);
+    border-left-color: var(--danger);
 }
 
 .ds-empty {

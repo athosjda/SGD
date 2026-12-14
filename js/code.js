@@ -47,6 +47,7 @@
         BFS: 'Explora o grafo em camadas usando uma fila (FIFO), encontrando a menor distância em arestas a partir do nó inicial.',
         DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.',
         DIJKSTRA: 'Encontra caminhos mínimos a partir da origem s usando fila de prioridade (guloso) com relaxamento de arestas de peso não negativo.',
+        BELLMAN_FORD: 'Calcula caminhos mínimos relaxando todas as arestas em até |V|−1 iterações; aceita pesos negativos e detecta ciclos negativos.',
         ROLE: 'Verificação polinomial de atribuição de papéis: verifica se a coloração atual da lousa G respeita exatamente as vizinhanças do grafo de papel R.'
     };
 
@@ -62,6 +63,10 @@
         DIJKSTRA: [
             { label: 'Tempo', tex: 'O((|V|+|E|)\\log|V|)', fallback: 'O((|V|+|E|) log |V|)' },
             { label: 'Restrição', tex: 'w(u,v) \\ge 0', fallback: 'w(u,v) ≥ 0' }
+        ],
+        BELLMAN_FORD: [
+            { label: 'Tempo', tex: 'O(|V|\\cdot|E|)', fallback: 'O(|V|·|E|)' },
+            { label: 'Pesos', tex: 'w(u,v) \\in \\mathbb{R}', fallback: 'w(u,v) ∈ ℝ' }
         ],
         ROLE: [
             { label: 'Condição', tex: 'p(N_G(v)) = N_R(p(v))', fallback: 'p(N_G(v)) = N_R(p(v))' },
@@ -106,6 +111,7 @@
         legendCycleLabel: document.getElementById('legend-cycle-label'),
         legendCross: document.getElementById('legend-cross'),
         legendPath: document.getElementById('legend-path'),
+        legendNegCycle: document.getElementById('legend-neg-cycle'),
         traversalConfig: document.getElementById('traversal-config'),
         nodeSelect: document.getElementById('node'),
         targetNodeRow: document.getElementById('target-node-row'),
@@ -296,6 +302,17 @@
                     'height': 50
                 }
             },
+            {
+                selector: 'node.algo-neg-cycle',
+                style: {
+                    'background-color': '#dc2626',
+                    'border-color': '#991b1b',
+                    'border-width': 4.5,
+                    'color': '#ffffff',
+                    'width': 50,
+                    'height': 50
+                }
+            },
             // Verificação de Atribuição de Papéis em G
             {
                 selector: 'node.role-valid',
@@ -411,6 +428,15 @@
                     'target-arrow-color': '#2563eb',
                     'width': 5.2,
                     'line-style': 'solid'
+                }
+            },
+            {
+                selector: 'edge.edge-neg-cycle',
+                style: {
+                    'line-color': '#dc2626',
+                    'target-arrow-color': '#dc2626',
+                    'width': 4.8,
+                    'line-style': 'dashed'
                 }
             },
             {
@@ -694,9 +720,10 @@
             dom.weightedAlgoNote.hidden = true;
             return;
         }
-        if (selectedAlgo === 'DIJKSTRA') {
+        if (selectedAlgo === 'DIJKSTRA' || selectedAlgo === 'BELLMAN_FORD') {
+            const name = selectedAlgo === 'DIJKSTRA' ? 'Dijkstra' : 'Bellman-Ford';
             if (!isWeighted) {
-                dom.weightedAlgoNote.textContent = 'Modo não ponderado: Dijkstra considerará peso w = 1 em todas as arestas. Ative Ponderado na barra superior para editar pesos.';
+                dom.weightedAlgoNote.textContent = `Modo não ponderado: ${name} considerará peso w = 1 em todas as arestas. Ative Ponderado na barra superior para editar pesos.`;
                 dom.weightedAlgoNote.hidden = false;
             } else {
                 dom.weightedAlgoNote.hidden = true;
@@ -719,7 +746,8 @@
         dom.btnToggleWeighted.setAttribute('aria-pressed', isWeighted ? 'true' : 'false');
 
         updateWeightedAlgoNotice();
-        dom.legendCross.hidden = !isDirected || (matrizEstado.length > 0 && matrizEstado[0].algorithm === 'DIJKSTRA');
+        const runningAlgo = matrizEstado.length > 0 ? matrizEstado[0].algorithm : null;
+        dom.legendCross.hidden = !isDirected || runningAlgo === 'DIJKSTRA' || runningAlgo === 'BELLMAN_FORD';
 
         const currentTheme = dom.body.dataset.theme || 'light';
         cy.style(buildCyStyle(currentTheme));
@@ -1214,12 +1242,12 @@
 
         const isRoleMode = algo === 'ROLE';
         dom.traversalConfig.hidden = isRoleMode;
-        dom.targetNodeRow.hidden = algo !== 'DIJKSTRA';
+        dom.targetNodeRow.hidden = algo !== 'DIJKSTRA' && algo !== 'BELLMAN_FORD';
         dom.rolePanel.hidden = !isRoleMode;
         updateWeightedAlgoNotice();
 
         if (isRoleMode) {
-            // Sai da visualização de BFS/DFS/Dijkstra para exibir as cores reais de papel em G
+            // Sai da visualização de BFS/DFS/Dijkstra/Bellman-Ford para exibir as cores reais de papel em G
             stopAutoPlay();
             clearAlgorithmClasses();
             dom.algoEmptyHint.hidden = true;
@@ -1237,8 +1265,8 @@
     }
 
     function clearAlgorithmClasses() {
-        cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active algo-path');
-        cy.edges().removeClass('edge-tree edge-cycle edge-cross edge-active edge-path');
+        cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active algo-path algo-neg-cycle');
+        cy.edges().removeClass('edge-tree edge-cycle edge-cross edge-active edge-path edge-neg-cycle');
     }
 
     function stopAutoPlay() {
@@ -1285,7 +1313,13 @@
         const totalLast = matrizEstado.length - 1;
 
         // 1. Atualiza cabeçalho, slider e botões Ant / Prox
-        dom.algoRunningTag.textContent = snap.algorithm === 'DIJKSTRA' ? 'Dijkstra' : snap.algorithm;
+        const tagNames = {
+            BFS: 'BFS',
+            DFS: 'DFS',
+            DIJKSTRA: 'Dijkstra',
+            BELLMAN_FORD: 'Bellman-Ford'
+        };
+        dom.algoRunningTag.textContent = tagNames[snap.algorithm] || snap.algorithm;
         dom.stepBadge.textContent = `Passo ${clamped} / ${totalLast}`;
         dom.stepSlider.max = String(totalLast);
         dom.stepSlider.value = String(clamped);
@@ -1296,18 +1330,25 @@
         dom.btnStepLast.disabled = clamped === totalLast;
 
         // 2. Explicação textual do passo (com fórmulas KaTeX e códigos em JetBrains Mono)
+        dom.stepDescription.classList.toggle('is-danger', Boolean(snap.isDanger));
         dom.stepDescription.innerHTML = formatMathText(snap.description);
 
-        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS ou Fila de Prioridade Q no Dijkstra)
+        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila de Prioridade Q ou Iterações Bellman-Ford)
+        const isDijkstra = snap.algorithm === 'DIJKSTRA';
+        const isBellmanFord = snap.algorithm === 'BELLMAN_FORD';
+
         if (snap.algorithm === 'BFS') {
             dom.dsLabel.textContent = 'Fila (Queue)';
             dom.dsOrderHint.textContent = 'frente → fim';
         } else if (snap.algorithm === 'DFS') {
             dom.dsLabel.textContent = 'Pilha de chamadas (Stack)';
             dom.dsOrderHint.textContent = 'base → topo';
-        } else {
+        } else if (isDijkstra) {
             dom.dsLabel.textContent = 'Fila de Prioridade (Q)';
             dom.dsOrderHint.textContent = 'menor d[v] → maior';
+        } else {
+            dom.dsLabel.textContent = 'Iterações de relaxamento';
+            dom.dsOrderHint.textContent = '1 … |V|−1 · ciclo';
         }
 
         dom.dsItems.innerHTML = '';
@@ -1319,25 +1360,30 @@
         } else {
             snap.queueOrStack.forEach((item, idx) => {
                 const chip = document.createElement('span');
-                const isHighlight = snap.algorithm === 'DFS'
-                    ? idx === snap.queueOrStack.length - 1
-                    : idx === 0;
-                chip.className = 'ds-chip' + (isHighlight ? ' is-head' : '');
-                if (typeof item === 'object' && item !== null) {
-                    chip.innerHTML = `${escapeHtml(item.id)}<small>(${escapeHtml(item.dist)})</small>`;
+                if (isBellmanFord && typeof item === 'object' && item !== null) {
+                    chip.className = 'ds-chip' + (item.danger ? ' is-danger' : (item.active ? ' is-head' : ''));
+                    chip.textContent = item.label;
                 } else {
-                    chip.textContent = item;
+                    const isHighlight = snap.algorithm === 'DFS'
+                        ? idx === snap.queueOrStack.length - 1
+                        : idx === 0;
+                    chip.className = 'ds-chip' + (isHighlight ? ' is-head' : '');
+                    if (typeof item === 'object' && item !== null) {
+                        chip.innerHTML = `${escapeHtml(item.id)}<small>(${escapeHtml(item.dist)})</small>`;
+                    } else {
+                        chip.textContent = item;
+                    }
                 }
                 dom.dsItems.appendChild(chip);
             });
         }
 
         // 4. Tabela CLRS de estados (notação matemática em Latin Modern Math via KaTeX)
-        const isDijkstra = snap.algorithm === 'DIJKSTRA';
-        if (snap.algorithm === 'BFS' || isDijkstra) {
+        const isShortestPath = isDijkstra || isBellmanFord;
+        if (snap.algorithm === 'BFS' || isShortestPath) {
             dom.tableHead.innerHTML = `<tr>
                 <th class="math-th">${renderMath('v', 'v')}</th>
-                <th>${isDijkstra ? 'Estado' : 'Cor'}</th>
+                <th>${isShortestPath ? 'Estado' : 'Cor'}</th>
                 <th class="math-th">${renderMath('\\pi[v]', 'π[v]')}</th>
                 <th class="math-th">${renderMath('d[v]', 'd[v]')}</th>
             </tr>`;
@@ -1352,36 +1398,42 @@
         }
 
         // Atualiza legenda conforme o algoritmo em exibição
-        dom.legendWhiteLabel.textContent = isDijkstra ? 'Aberto (∞)' : 'Branco (não visitado)';
-        dom.legendGrayLabel.textContent = isDijkstra ? 'Na fila Q' : 'Cinza (descoberto)';
-        dom.legendBlackLabel.textContent = isDijkstra ? 'Fechado (S)' : 'Preto (finalizado)';
-        dom.legendTreeLabel.textContent = isDijkstra ? 'Árvore mínima (SPT)' : 'Aresta de árvore';
+        dom.legendWhiteLabel.textContent = isShortestPath ? 'Aberto (∞)' : 'Branco (não visitado)';
+        dom.legendGrayLabel.textContent = isDijkstra ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)');
+        dom.legendBlackLabel.textContent = isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)');
+        dom.legendTreeLabel.textContent = isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore';
         dom.legendCycleLabel.textContent = isDijkstra ? 'Testada (sem melhoria)' : 'Retorno / ciclo';
-        dom.legendCross.hidden = !isDirected || isDijkstra;
-        dom.legendPath.hidden = !isDijkstra;
+        dom.legendCycleLabel.parentElement.hidden = isBellmanFord;
+        dom.legendCross.hidden = !isDirected || isShortestPath;
+        dom.legendPath.hidden = !isShortestPath;
+        dom.legendNegCycle.hidden = !isBellmanFord;
 
         const emptyMath = renderMath('\\varnothing', '∅');
         const infMath = renderMath('\\infty', '∞');
 
-        const dijkstraStateLabel = {
-            Branco: 'Aberto',
-            Cinza: 'Fila Q',
-            Preto: 'Fechado'
-        };
+        const stateLabels = isDijkstra
+            ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
+            : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
+
+        const negCycleNodeSet = new Set(snap.negCycleNodes || []);
 
         dom.tableBody.innerHTML = '';
         snap.nodeIds.forEach((id) => {
             const tr = document.createElement('tr');
-            if (snap.changedNodes.includes(id)) {
+            if (negCycleNodeSet.has(id)) {
+                tr.classList.add('is-row-invalid');
+            } else if (snap.changedNodes.includes(id)) {
                 tr.classList.add('is-changed');
             }
 
             const corVal = snap.cor[id];
             const corClass = `badge-${corVal.toLowerCase()}`;
-            const badgeText = isDijkstra ? (dijkstraStateLabel[corVal] || corVal) : corVal;
+            const badgeText = negCycleNodeSet.has(id)
+                ? 'Ciclo −'
+                : (isShortestPath ? (stateLabels[corVal] || corVal) : corVal);
             const piVal = snap.pi[id] === null ? emptyMath : escapeHtml(snap.pi[id]);
 
-            if (snap.algorithm === 'BFS' || isDijkstra) {
+            if (snap.algorithm === 'BFS' || isShortestPath) {
                 const dVal = snap.d[id] === null ? infMath : escapeHtml(snap.d[id]);
                 tr.innerHTML = `
                     <td><strong>${escapeHtml(id)}</strong></td>
@@ -1422,13 +1474,17 @@
             if (pathNodeSet.has(id)) {
                 node.addClass('algo-path');
             }
+            if (negCycleNodeSet.has(id)) {
+                node.addClass('algo-neg-cycle');
+            }
         });
 
         Object.keys(snap.edgeStates).forEach((edgeId) => {
             const edge = cy.$id(edgeId);
             if (!edge.length) return;
             const kind = snap.edgeStates[edgeId];
-            if (kind === 'path') edge.addClass('edge-path');
+            if (kind === 'neg-cycle') edge.addClass('edge-neg-cycle');
+            else if (kind === 'path') edge.addClass('edge-path');
             else if (kind === 'tree') edge.addClass('edge-tree');
             else if (kind === 'cross') edge.addClass('edge-cross');
             else edge.addClass('edge-cycle');
@@ -1463,7 +1519,9 @@
             }
         }
 
-        const targetVal = selectedAlgo === 'DIJKSTRA' ? dom.nodeTargetSelect.value : '';
+        const targetVal = (selectedAlgo === 'DIJKSTRA' || selectedAlgo === 'BELLMAN_FORD')
+            ? dom.nodeTargetSelect.value
+            : '';
         const algoOptions = {
             isDirected: isDirected,
             isWeighted: isWeighted,
@@ -1477,6 +1535,14 @@
             matrizEstado = executarDFS(adj, nodeIds, startId, findEdgeId, algoOptions);
         } else if (selectedAlgo === 'DIJKSTRA') {
             matrizEstado = executarDijkstra(adj, nodeIds, startId, findEdgeId, algoOptions);
+        } else if (selectedAlgo === 'BELLMAN_FORD') {
+            const edgesList = cy.edges().map((e) => ({
+                id: e.id(),
+                source: e.source().id(),
+                target: e.target().id(),
+                weight: getEdgeWeight(e.id())
+            }));
+            matrizEstado = executarBellmanFord(edgesList, nodeIds, startId, findEdgeId, algoOptions);
         }
 
         dom.algoEmptyHint.hidden = true;
@@ -1588,6 +1654,32 @@
                 ['3', '5', 6],
                 ['4', '5', 3],
                 ['4', '0', 8]
+            ]
+        },
+        negativeWeights: {
+            label: 'Pesos Negativos (CLRS)',
+            directed: true,
+            weighted: true,
+            // Clássico da Figura 24.4 do CLRS (sem ciclo negativo):
+            // d[0]=0, d[1]=2, d[2]=7, d[3]=4, d[4]=-2
+            nodes: [
+                { id: '0', x: 105, y: 240, color: 'blue' },
+                { id: '1', x: 295, y: 110 },
+                { id: '2', x: 255, y: 370 },
+                { id: '3', x: 495, y: 110 },
+                { id: '4', x: 555, y: 370, color: 'emerald' }
+            ],
+            edges: [
+                ['0', '1', 6],
+                ['0', '2', 7],
+                ['1', '2', 8],
+                ['1', '3', 5],
+                ['1', '4', -4],
+                ['2', '3', -3],
+                ['2', '4', 9],
+                ['3', '1', -2],
+                ['4', '0', 2],
+                ['4', '3', 7]
             ]
         },
         p4Reducible: {
