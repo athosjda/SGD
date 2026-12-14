@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css?v=5" />
+    <link rel="stylesheet" href="css/style.css?v=6" />
 </head>
 
 <body data-theme="light">
@@ -288,28 +288,26 @@
         <div class="sidebar-body">
             <!-- Configuração do Algoritmo -->
             <section class="panel-section">
-                <div class="field-label">Modo / Algoritmo</div>
-                <div class="segmented-control segmented-control-2x2" role="tablist" aria-label="Escolha o algoritmo ou verificador">
-                    <button type="button" class="segment-btn is-active" data-algo="BFS" role="tab" aria-selected="true">
-                        <span>BFS</span>
-                        <small>Largura</small>
+                <div class="field-label">Algoritmo / Verificador</div>
+                <div class="algo-picker" id="algo-picker">
+                    <button type="button" id="btn-algo-picker" class="algo-picker-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="algo-picker-menu">
+                        <div class="algo-picker-current">
+                            <span id="algo-picker-cat" class="algo-picker-cat">Busca</span>
+                            <div class="algo-picker-name-row">
+                                <strong id="algo-picker-name">BFS</strong>
+                                <span id="algo-picker-sub" class="algo-picker-sub">Busca em largura</span>
+                            </div>
+                        </div>
+                        <svg class="algo-picker-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
                     </button>
-                    <button type="button" class="segment-btn" data-algo="DFS" role="tab" aria-selected="false">
-                        <span>DFS</span>
-                        <small>Profundidade</small>
-                    </button>
-                    <button type="button" class="segment-btn" data-algo="DIJKSTRA" role="tab" aria-selected="false">
-                        <span>Dijkstra</span>
-                        <small>Caminho mínimo</small>
-                    </button>
-                    <button type="button" class="segment-btn" data-algo="BELLMAN_FORD" role="tab" aria-selected="false">
-                        <span>Bellman-Ford</span>
-                        <small>Pesos negativos</small>
-                    </button>
-                    <button type="button" class="segment-btn segment-btn-wide" data-algo="ROLE" role="tab" aria-selected="false">
-                        <span>Papéis</span>
-                        <small>Grafo de Papel R</small>
-                    </button>
+
+                    <div id="algo-picker-menu" class="algo-picker-menu" role="listbox" aria-label="Lista de algoritmos" hidden>
+                        <div class="algo-search-wrap">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            <input type="text" id="algo-search-input" class="algo-search-input" placeholder="Buscar algoritmo ou categoria…" autocomplete="off" />
+                        </div>
+                        <div id="algo-picker-list" class="algo-picker-list"></div>
+                    </div>
                 </div>
                 <p id="algo-hint" class="algo-hint">Explora o grafo em camadas usando uma fila (FIFO), calculando a menor distância em arestas.</p>
                 <div id="algo-formula-bar" class="algo-formula-bar" aria-label="Notação matemática do algoritmo"></div>
@@ -508,8 +506,8 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js?v=5"></script>
-    <script src="js/code.js?v=5"></script>
+    <script src="js/algortmos.js?v=6"></script>
+    <script src="js/code.js?v=6"></script>
 </body>
 
 </html>

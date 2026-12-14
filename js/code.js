@@ -43,6 +43,56 @@
         { label: '0.5×', ms: 1600 }
     ];
 
+    const ALGO_CATALOG = [
+        {
+            id: 'BFS',
+            category: 'Busca',
+            name: 'BFS',
+            shortSub: 'Busca em largura',
+            desc: 'Explora em camadas (fila FIFO), menor distância em arestas',
+            badge: 'O(|V|+|E|)',
+            keywords: 'bfs largura breadth first queue fila camadas'
+        },
+        {
+            id: 'DFS',
+            category: 'Busca',
+            name: 'DFS',
+            shortSub: 'Busca em profundidade',
+            desc: 'Explora ramos até o fundo (pilha), tempos D e F',
+            badge: 'O(|V|+|E|)',
+            keywords: 'dfs profundidade depth first stack pilha ciclos tempo'
+        },
+        {
+            id: 'DIJKSTRA',
+            category: 'Caminho Mínimo',
+            name: 'Dijkstra',
+            shortSub: 'Pesos não negativos',
+            desc: 'Menor caminho guloso com fila de prioridade (w ≥ 0)',
+            badge: 'w ≥ 0',
+            keywords: 'dijkstra caminho minimo shortest path guloso prioridade'
+        },
+        {
+            id: 'BELLMAN_FORD',
+            category: 'Caminho Mínimo',
+            name: 'Bellman-Ford',
+            shortSub: 'Pesos negativos e ciclos',
+            desc: 'Aceita pesos negativos e detecta ciclos negativos',
+            badge: 'w ∈ ℝ',
+            keywords: 'bellman ford caminho minimo negativo ciclo relaxamento'
+        },
+        {
+            id: 'ROLE',
+            category: 'Coloração & Papéis',
+            name: 'Atribuição de Papéis',
+            shortSub: 'Grafo de Papel R',
+            desc: 'Verificação polinomial de p(N_G(v)) = N_R(p(v))',
+            badge: 'Grafo R',
+            keywords: 'papeis papel role assignment homomorfismo coloracao grafo r'
+        }
+    ];
+
+    let algoPickerFocusedIndex = -1;
+
     const ALGO_DESCRIPTIONS = {
         BFS: 'Explora o grafo em camadas usando uma fila (FIFO), encontrando a menor distância em arestas a partir do nó inicial.',
         DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.',
@@ -100,7 +150,14 @@
         algoSidebar: document.getElementById('algo-sidebar'),
         btnCloseSidebar: document.getElementById('btn-close-sidebar'),
 
-        segmentBtns: document.querySelectorAll('.segment-btn'),
+        algoPicker: document.getElementById('algo-picker'),
+        btnAlgoPicker: document.getElementById('btn-algo-picker'),
+        algoPickerCat: document.getElementById('algo-picker-cat'),
+        algoPickerName: document.getElementById('algo-picker-name'),
+        algoPickerSub: document.getElementById('algo-picker-sub'),
+        algoPickerMenu: document.getElementById('algo-picker-menu'),
+        algoSearchInput: document.getElementById('algo-search-input'),
+        algoPickerList: document.getElementById('algo-picker-list'),
         algoHint: document.getElementById('algo-hint'),
         algoFormulaBar: document.getElementById('algo-formula-bar'),
         weightedAlgoNote: document.getElementById('weighted-algo-note'),
@@ -1230,13 +1287,96 @@
         syncViewportAfterLayoutChange();
     }
 
+    function normalizeSearch(str) {
+        return String(str || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function updateAlgoPickerTrigger(algoId) {
+        const entry = ALGO_CATALOG.find((item) => item.id === algoId) || ALGO_CATALOG[0];
+        dom.algoPickerCat.textContent = entry.category;
+        dom.algoPickerName.textContent = entry.name;
+        dom.algoPickerSub.textContent = entry.shortSub;
+    }
+
+    function renderAlgoPickerList(filterText) {
+        const q = normalizeSearch(filterText).trim();
+        const filtered = ALGO_CATALOG.filter((item) => {
+            if (!q) return true;
+            const hay = normalizeSearch(`${item.name} ${item.category} ${item.shortSub} ${item.desc} ${item.keywords}`);
+            return hay.includes(q);
+        });
+
+        dom.algoPickerList.innerHTML = '';
+        algoPickerFocusedIndex = -1;
+
+        if (filtered.length === 0) {
+            dom.algoPickerList.innerHTML = '<div class="algo-picker-empty">Nenhum algoritmo encontrado.</div>';
+            return;
+        }
+
+        const groups = [];
+        const groupMap = new Map();
+        filtered.forEach((item) => {
+            if (!groupMap.has(item.category)) {
+                const list = [];
+                groupMap.set(item.category, list);
+                groups.push({ category: item.category, items: list });
+            }
+            groupMap.get(item.category).push(item);
+        });
+
+        groups.forEach((group) => {
+            const label = document.createElement('div');
+            label.className = 'algo-group-label';
+            label.textContent = group.category;
+            dom.algoPickerList.appendChild(label);
+
+            group.items.forEach((item) => {
+                const isSelected = item.id === selectedAlgo;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'algo-option' + (isSelected ? ' is-selected' : '');
+                btn.dataset.algo = item.id;
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                btn.innerHTML = `
+                    <div class="algo-option-main">
+                        <div class="algo-option-title">
+                            <strong>${escapeHtml(item.name)}</strong>
+                            <span class="algo-option-badge">${escapeHtml(item.badge)}</span>
+                        </div>
+                        <span class="algo-option-desc">${escapeHtml(item.desc)}</span>
+                    </div>
+                    ${isSelected ? '<svg class="algo-option-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+                `;
+                dom.algoPickerList.appendChild(btn);
+            });
+        });
+    }
+
+    function openAlgoPicker() {
+        dom.algoSearchInput.value = '';
+        renderAlgoPickerList('');
+        dom.algoPickerMenu.hidden = false;
+        dom.algoPicker.classList.add('is-open');
+        dom.btnAlgoPicker.setAttribute('aria-expanded', 'true');
+        dom.algoSearchInput.focus();
+    }
+
+    function closeAlgoPicker() {
+        dom.algoPickerMenu.hidden = true;
+        dom.algoPicker.classList.remove('is-open');
+        dom.btnAlgoPicker.setAttribute('aria-expanded', 'false');
+        algoPickerFocusedIndex = -1;
+    }
+
     function selectAlgorithm(algo) {
         selectedAlgo = algo;
-        dom.segmentBtns.forEach((btn) => {
-            const active = btn.dataset.algo === algo;
-            btn.classList.toggle('is-active', active);
-            btn.setAttribute('aria-selected', active ? 'true' : 'false');
-        });
+        updateAlgoPickerTrigger(algo);
+        closeAlgoPicker();
         dom.algoHint.textContent = ALGO_DESCRIPTIONS[algo];
         renderAlgoFormulas(algo);
 
@@ -2407,10 +2547,57 @@
     dom.btnCloseHelp.addEventListener('click', closePopovers);
 
     dom.btnToggleSidebar.addEventListener('click', openSidebar);
-    dom.btnCloseSidebar.addEventListener('click', closeSidebar);
+    dom.btnCloseSidebar.addEventListener('click', function () {
+        closeAlgoPicker();
+        closeSidebar();
+    });
 
-    dom.segmentBtns.forEach((btn) => {
-        btn.addEventListener('click', () => selectAlgorithm(btn.dataset.algo));
+    // Seletor categorizado de algoritmos com busca e navegação por teclado
+    dom.btnAlgoPicker.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (dom.algoPickerMenu.hidden) {
+            openAlgoPicker();
+        } else {
+            closeAlgoPicker();
+        }
+    });
+
+    dom.algoSearchInput.addEventListener('input', function () {
+        renderAlgoPickerList(dom.algoSearchInput.value);
+    });
+
+    dom.algoSearchInput.addEventListener('keydown', function (e) {
+        const options = Array.from(dom.algoPickerList.querySelectorAll('.algo-option'));
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closeAlgoPicker();
+            dom.btnAlgoPicker.focus();
+            return;
+        }
+        if (e.key === 'ArrowDown' && options.length > 0) {
+            e.preventDefault();
+            algoPickerFocusedIndex = (algoPickerFocusedIndex + 1) % options.length;
+            options.forEach((el, idx) => el.classList.toggle('is-focused', idx === algoPickerFocusedIndex));
+            options[algoPickerFocusedIndex].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'ArrowUp' && options.length > 0) {
+            e.preventDefault();
+            algoPickerFocusedIndex = (algoPickerFocusedIndex - 1 + options.length) % options.length;
+            options.forEach((el, idx) => el.classList.toggle('is-focused', idx === algoPickerFocusedIndex));
+            options[algoPickerFocusedIndex].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter' && options.length > 0) {
+            e.preventDefault();
+            const target = options[algoPickerFocusedIndex >= 0 ? algoPickerFocusedIndex : 0];
+            if (target) {
+                selectAlgorithm(target.dataset.algo);
+            }
+        }
+    });
+
+    dom.algoPickerList.addEventListener('click', function (e) {
+        const option = e.target.closest('.algo-option');
+        if (option) {
+            selectAlgorithm(option.dataset.algo);
+        }
     });
 
     dom.btnRunAlgo.addEventListener('click', runSelectedAlgorithm);
@@ -2531,6 +2718,9 @@
         if (!e.target.closest('#optionsNode') && !e.target.closest('#optionsEdge')) {
             closeContextMenu();
         }
+        if (!e.target.closest('#algo-picker')) {
+            closeAlgoPicker();
+        }
     });
 
     // Atalhos de teclado
@@ -2542,6 +2732,7 @@
             if (activeBrush !== null) {
                 setActiveBrush(null);
             }
+            closeAlgoPicker();
             clearSelection();
             closeContextMenu();
             closePopovers();
@@ -2569,6 +2760,7 @@
         // Ignora
     }
 
+    updateAlgoPickerTrigger(selectedAlgo);
     loadRolePreset('k2', true);
     syncGraphUI();
     updateStatusBar();
