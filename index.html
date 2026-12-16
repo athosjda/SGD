@@ -10,13 +10,30 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-    <link rel="stylesheet" href="css/style.css?v=6" />
+    <link rel="stylesheet" href="css/style.css?v=7" />
 </head>
 
-<body data-theme="light">
+<body data-theme="light" data-tool="edit">
     <!-- Lousa Digital (Canvas Full-Viewport com HUD Responsivo) -->
     <main class="whiteboard-shell">
         <div id="cy" class="whiteboard-canvas" aria-label="Lousa digital para desenho de grafos"></div>
+        <canvas id="ink-layer" class="ink-layer" aria-hidden="true"></canvas>
+
+        <!-- Barra Vertical Flutuante de Ferramentas (Mouse, Toque e Caneta / iPad) -->
+        <div id="tool-rail" class="surface-pill tool-rail" role="toolbar" aria-label="Modos de desenho e interação" aria-orientation="vertical">
+            <button type="button" class="tool-btn is-active" data-tool="edit" aria-pressed="true" title="Editar (Mouse/Toque padrão · Caneta desenha círculos e arestas)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"></path></svg>
+            </button>
+            <button type="button" class="tool-btn" data-tool="ink" aria-pressed="false" title="Traço livre (Círculo cria nó · Linha liga nós · Curva fechada cria laço)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path></svg>
+            </button>
+            <button type="button" class="tool-btn" data-tool="select" aria-pressed="false" title="Seleção por laço (Contorne vértices para selecionar e mover subgrafo)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="11" rx="8" ry="6" stroke-dasharray="3.5 2.5"></ellipse><path d="M15 16.5c1.5 1.5 2 3.5 0 4.5-1.6.8-3-.4-2.5-2"></path></svg>
+            </button>
+            <button type="button" class="tool-btn tool-btn-danger" data-tool="erase" aria-pressed="false" title="Modo exclusão (Desenhe um X sobre vértice ou aresta para remover)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
 
         <!-- Estado inicial quando a lousa está vazia -->
         <div id="empty-state" class="empty-state" aria-live="polite">
@@ -153,16 +170,15 @@
                         </button>
                     </div>
                     <ul class="help-list">
-                        <li><kbd>1 clique na tela</kbd><span>Criar um novo nó</span></li>
-                        <li><kbd>Nó A → Nó B</kbd><span>Criar aresta entre os nós</span></li>
-                        <li><kbd>2 cliques no nó</kbd><span>Criar laço (loop) no nó</span></li>
-                        <li><kbd>2 cliques na aresta</kbd><span>Excluir aresta ou laço</span></li>
-                        <li><kbd>Botão direito na aresta</kbd><span>Editar peso, inverter ou excluir</span></li>
-                        <li><kbd>Botão direito no nó</kbd><span>Mudar cor, início ou excluir nó</span></li>
-                        <li><kbd>Arrastar</kbd><span>Mover nó ou navegar pela lousa</span></li>
-                        <li><kbd>←</kbd> / <kbd>→</kbd><span>Passo anterior (Ant) / próximo (Prox)</span></li>
-                        <li><kbd>Espaço</kbd><span>Reproduzir ou pausar algoritmo</span></li>
-                        <li><kbd>Esc</kbd><span>Cancelar seleção atual</span></li>
+                        <li><kbd>1 clique / Círculo</kbd><span>Criar um novo vértice</span></li>
+                        <li><kbd>A → B / Traço</kbd><span>Criar aresta entre vértices</span></li>
+                        <li><kbd>2× nó / Curva</kbd><span>Criar laço (loop) no vértice</span></li>
+                        <li><kbd>Botão dir. / Segurar</kbd><span>Menu de contexto (mouse / iPad)</span></li>
+                        <li><kbd>Modo Seleção</kbd><span>Contornar vértices (laço) e mover</span></li>
+                        <li><kbd>Modo Excluir</kbd><span>Desenhar um X sobre nó ou aresta</span></li>
+                        <li><kbd>Pinça / Scroll</kbd><span>Zoom na lousa</span></li>
+                        <li><kbd>←</kbd> / <kbd>→</kbd> / <kbd>Espaço</kbd><span>Ant / Prox / Play nos algoritmos</span></li>
+                        <li><kbd>Esc</kbd><span>Voltar ao modo Editar / cancelar</span></li>
                     </ul>
                 </div>
             </nav>
@@ -202,6 +218,9 @@
                     <input type="number" id="status-weight-input" class="status-weight-input" step="any" aria-label="Peso da aresta selecionada" />
                     <button type="button" id="btn-status-weight-save" class="status-action-btn">OK</button>
                     <button type="button" id="btn-status-reverse" class="status-action-btn" title="Inverter direção do arco" hidden>⇄</button>
+                </div>
+                <div id="status-subgraph-tools" class="status-edge-tools" hidden>
+                    <button type="button" id="btn-delete-subgraph" class="status-action-btn status-danger-btn">Excluir seleção</button>
                 </div>
                 <button type="button" id="btn-cancel-selection" class="status-cancel-btn" hidden>Cancelar</button>
             </div>
@@ -506,8 +525,12 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="js/cytoscape.min.js"></script>
-    <script src="js/algortmos.js?v=6"></script>
-    <script src="js/code.js?v=6"></script>
+    <script src="js/algortmos.js?v=7"></script>
+    <script src="js/ink-layer.js?v=7"></script>
+    <script src="js/gesture-recognizer.js?v=7"></script>
+    <script src="js/graph-editor.js?v=7"></script>
+    <script src="js/pointer-input.js?v=7"></script>
+    <script src="js/code.js?v=7"></script>
 </body>
 
 </html>

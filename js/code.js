@@ -7,14 +7,15 @@
     'use strict';
 
     // Estado principal da aplicação
-    let contNode = 0;
     let isDirected = false;
     let isWeighted = false;
     let lastEdgeWeight = 1;
     let selectedNodeId = null; // Primeiro nó clicado (conectar ou laço no 2º clique)
     let selectedEdgeId = null; // Primeira aresta clicada (editar peso ou excluir no 2º clique)
-    let contextNodeId = null;  // Nó aberto no menu de botão direito
-    let contextEdgeId = null;  // Aresta aberta no menu de botão direito
+    let contextNodeId = null;  // Nó aberto no menu de botão direito / toque prolongado
+    let contextEdgeId = null;  // Aresta aberta no menu de botão direito / toque prolongado
+    let suppressContextCloseUntil = 0;
+    let currentToolMode = 'edit'; // 'edit' | 'ink' | 'select' | 'erase'
 
     let selectedAlgo = 'BFS';
     let currentStep = 0;
@@ -128,6 +129,8 @@
     const dom = {
         body: document.body,
         cyContainer: document.getElementById('cy'),
+        inkCanvas: document.getElementById('ink-layer'),
+        toolRail: document.getElementById('tool-rail'),
         emptyState: document.getElementById('empty-state'),
         emptyMathBadge: document.getElementById('empty-math-badge'),
         btnLoadDemo: document.getElementById('btn-load-demo'),
@@ -239,6 +242,8 @@
         statusWeightInput: document.getElementById('status-weight-input'),
         btnStatusWeightSave: document.getElementById('btn-status-weight-save'),
         btnStatusReverse: document.getElementById('btn-status-reverse'),
+        statusSubgraphTools: document.getElementById('status-subgraph-tools'),
+        btnDeleteSubgraph: document.getElementById('btn-delete-subgraph'),
         btnCancelSelection: document.getElementById('btn-cancel-selection'),
         toast: document.getElementById('toast')
     };
@@ -405,6 +410,16 @@
                     'overlay-opacity': 0
                 }
             },
+            {
+                selector: 'node.lasso-selected',
+                style: {
+                    'border-color': '#2563eb',
+                    'border-width': 4.5,
+                    'border-style': 'dashed',
+                    'width': 48,
+                    'height': 48
+                }
+            },
             // Arestas / Arcos
             {
                 selector: 'edge',
@@ -442,6 +457,14 @@
                     'overlay-color': '#dc2626',
                     'overlay-padding': 5,
                     'overlay-opacity': 0.16
+                }
+            },
+            {
+                selector: 'edge.lasso-edge-selected',
+                style: {
+                    'line-color': '#2563eb',
+                    'target-arrow-color': '#2563eb',
+                    'width': 3.6
                 }
             },
             {
@@ -518,10 +541,49 @@
         selectionType: 'single'
     });
 
-    // Impede o menu nativo do navegador sobre a lousa para o botão direito nos nós funcionar limpo
+    // Impede o menu nativo do navegador sobre a lousa para o botão direito e toque prolongado
     dom.cyContainer.addEventListener('contextmenu', function (e) {
         e.preventDefault();
     });
+
+    // Instâncias dos módulos de desenho, edição de grafos e entrada Pointer Events
+    const inkLayer = new window.SGD.InkLayer(dom.inkCanvas);
+    const editor = new window.SGD.GraphEditor(cy, {
+        isDirected: () => isDirected,
+        getDefaultWeight: () => lastEdgeWeight,
+        onBeforeMutate: () => invalidateSimulationIfRunning(),
+        onSyncUI: () => syncGraphUI(),
+        onToast: (msg) => showToast(msg),
+        onSubgraphChange: () => updateStatusBar()
+    });
+
+    const pointerInput = new window.SGD.PointerInput(
+        dom.cyContainer,
+        editor,
+        inkLayer,
+        window.SGD.GestureRecognizer,
+        {
+            isRoleBrushActive: () => activeBrush !== null,
+            onPointerStart: () => {
+                closeContextMenu();
+                closePopovers();
+                closeAlgoPicker();
+            },
+            onOpenNodeContext: (nodeId, pt) => {
+                suppressContextCloseUntil = performance.now() + 650;
+                openNodeContextMenu(nodeId, pt);
+            },
+            onOpenEdgeContext: (edgeId, pt) => {
+                suppressContextCloseUntil = performance.now() + 650;
+                openEdgeContextMenu(edgeId, pt, true);
+            },
+            onLongPressRelease: () => {
+                suppressContextCloseUntil = performance.now() + 450;
+            },
+            onTapNodeFallback: (nodeId) => handleNodeTapById(nodeId),
+            onToast: (msg) => showToast(msg)
+        }
+    );
 
     // =========================================================================
     // Renderização Matemática (KaTeX / Latin Modern Math) e Utilitários de UI
@@ -606,17 +668,7 @@
     }
 
     function findEdgeId(u, v) {
-        const uStr = String(u);
-        const vStr = String(v);
-        const found = cy.edges().filter((edge) => {
-            const s = edge.source().id();
-            const t = edge.target().id();
-            if (isDirected) {
-                return s === uStr && t === vStr;
-            }
-            return (s === uStr && t === vStr) || (s === vStr && t === uStr);
-        });
-        return found.length > 0 ? found[0].id() : null;
+        return editor.findEdgeId(u, v);
     }
 
     function getEdgeWeight(edgeId) {
@@ -663,12 +715,22 @@
     function updateStatusBar() {
         dom.statusPill.classList.remove('is-linking', 'is-deleting');
         dom.statusEdgeTools.hidden = true;
+        dom.statusSubgraphTools.hidden = true;
         dom.btnStatusReverse.hidden = true;
 
         if (activeBrush !== null) {
             const meta = ROLE_META[activeBrush] || ROLE_META.default;
             dom.statusPill.classList.add('is-linking');
             dom.statusText.textContent = `Pincel ativo: ${meta.name} · Clique nos nós da lousa G para pintar`;
+            dom.btnCancelSelection.hidden = false;
+            return;
+        }
+
+        const subIds = editor.getSelectedSubgraphIds();
+        if (subIds.length > 0) {
+            dom.statusPill.classList.add('is-linking');
+            dom.statusText.textContent = `${subIds.length} ${subIds.length === 1 ? 'nó selecionado' : 'nós selecionados'} · Arraste para mover em bloco`;
+            dom.statusSubgraphTools.hidden = false;
             dom.btnCancelSelection.hidden = false;
             return;
         }
@@ -695,11 +757,40 @@
                 dom.btnStatusReverse.hidden = !(isDirected && !isLoop);
             }
             dom.btnCancelSelection.hidden = false;
+        } else if (currentToolMode === 'ink') {
+            dom.statusText.textContent = 'Modo Traço · Círculo: vértice · Linha A → B: aresta · Curva no nó: laço';
+            dom.btnCancelSelection.hidden = true;
+        } else if (currentToolMode === 'select') {
+            dom.statusText.textContent = 'Modo Seleção · Contorne vértices (laço) ou arraste nós para mover';
+            dom.btnCancelSelection.hidden = true;
+        } else if (currentToolMode === 'erase') {
+            dom.statusPill.classList.add('is-deleting');
+            dom.statusText.textContent = 'Modo Exclusão · Desenhe um X sobre um vértice ou aresta para remover';
+            dom.btnCancelSelection.hidden = true;
         } else {
             const edgeNoun = isDirected ? 'arco' : 'aresta';
-            dom.statusText.textContent = `1 clique: nó · A → B: ${edgeNoun} · 2× nó: laço · Botão direito: opções`;
+            dom.statusText.textContent = `1 clique: nó · A → B: ${edgeNoun} · 2× nó: laço · Segurar / dir.: menu`;
             dom.btnCancelSelection.hidden = true;
         }
+    }
+
+    function setToolMode(mode) {
+        if (!['edit', 'ink', 'select', 'erase'].includes(mode)) return;
+        currentToolMode = mode;
+        dom.body.dataset.tool = mode;
+        pointerInput.setToolMode(mode);
+
+        dom.toolRail.querySelectorAll('.tool-btn').forEach((btn) => {
+            const active = btn.dataset.tool === mode;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        if (mode !== 'select') {
+            editor.clearSubgraphSelection(false);
+        }
+        clearSelection();
+        updateStatusBar();
     }
 
     function syncGraphUI() {
@@ -959,43 +1050,12 @@
     }
 
     // =========================================================================
-    // Interações da Lousa Digital (Preservando os gestos originais do SGD)
+    // Interações da Lousa Digital (Mouse + Toque + Caneta via GraphEditor)
     // =========================================================================
 
-    // 1 clique na área vazia da tela -> cria nó
-    cy.on('tap', function (event) {
-        closeContextMenu();
-        closePopovers();
-
-        if (event.target === cy) {
-            if (selectedNodeId !== null || selectedEdgeId !== null) {
-                // Se havia uma seleção ativa e o usuário clicou fora, cria o nó e limpa a seleção
-                clearSelection();
-            }
-            invalidateSimulationIfRunning();
-
-            const id = String(contNode);
-            cy.add({
-                group: 'nodes',
-                data: { id: id, customColor: 'default' },
-                position: { x: event.position.x, y: event.position.y }
-            });
-            contNode++;
-            syncGraphUI();
-        }
-    });
-
-    // Clique em nó:
-    // - 1º clique seleciona nó A
-    // - 2º clique no mesmo nó A -> cria laço (loop) A–A
-    // - 2º clique em outro nó B -> cria aresta A–B
-    // (Remoção de nó ocorre somente pelo menu do botão direito -> "Excluir nó")
-    cy.on('tap', 'node', function (evt) {
-        closeContextMenu();
-        closePopovers();
-
-        const node = evt.target;
-        const clickedId = node.id();
+    function handleNodeTapById(clickedId) {
+        const node = cy.$id(clickedId);
+        if (!node.length) return;
 
         // Se o pincel de papéis estiver ativo, 1 clique pinta o nó diretamente
         if (activeBrush !== null) {
@@ -1018,82 +1078,27 @@
             return;
         }
 
-        const isLoop = selectedNodeId === clickedId;
-        const existingEdge = findEdgeId(selectedNodeId, clickedId);
-        if (existingEdge) {
-            showToast(
-                isLoop
-                    ? `Já existe um laço no nó ${clickedId}.`
-                    : isDirected
-                        ? `Já existe o arco ${selectedNodeId} → ${clickedId}.`
-                        : `Já existe uma aresta entre ${selectedNodeId} e ${clickedId}.`
-            );
-            clearSelection();
-            return;
-        }
-
-        invalidateSimulationIfRunning();
-        const edgeId = `e-${selectedNodeId}-${clickedId}`;
-        cy.add({
-            group: 'edges',
-            data: {
-                id: edgeId,
-                source: selectedNodeId,
-                target: clickedId,
-                weight: lastEdgeWeight
-            }
-        });
-
+        editor.createEdge(selectedNodeId, clickedId, lastEdgeWeight);
         clearSelection();
-        syncGraphUI();
-    });
+    }
 
-    // 2 cliques na aresta -> deleta aresta
-    cy.on('tap', 'edge', function (evt) {
+    function openNodeContextMenu(nodeId, renderedPos) {
+        closePopovers();
         closeContextMenu();
-        closePopovers();
-
-        const edge = evt.target;
-        const clickedEdgeId = edge.id();
-
-        if (selectedNodeId !== null) {
-            cy.$id(selectedNodeId).removeClass('selected-link');
-            selectedNodeId = null;
-        }
-
-        if (selectedEdgeId === clickedEdgeId) {
-            invalidateSimulationIfRunning();
-            cy.remove(edge);
-            selectedEdgeId = null;
-            updateStatusBar();
-            syncGraphUI();
-        } else {
-            if (selectedEdgeId !== null) {
-                cy.$id(selectedEdgeId).removeClass('edge-selected');
-            }
-            selectedEdgeId = clickedEdgeId;
-            edge.addClass('edge-selected');
-            updateStatusBar();
-        }
-    });
-
-    // Botão direito no nó -> menu contextual flutuante (cor, nó inicial, excluir)
-    cy.on('cxttap', 'node', function (evt) {
-        closePopovers();
         clearSelection();
 
-        const node = evt.target;
+        const node = cy.$id(nodeId);
+        if (!node.length) return;
+
         contextNodeId = node.id();
         dom.contextNodeTitle.textContent = `Nó #${contextNodeId}`;
 
-        // Destaca a cor atual do nó
         const currentColor = node.data('customColor') || 'default';
         dom.colorSwatches.querySelectorAll('.swatch').forEach((btn) => {
             btn.classList.toggle('is-selected', btn.dataset.color === currentColor);
         });
 
-        // Posiciona próximo ao cursor sem sair da tela
-        const rendered = evt.renderedPosition || { x: 160, y: 160 };
+        const rendered = renderedPos || node.renderedPosition() || { x: 160, y: 160 };
         const rect = dom.cyContainer.getBoundingClientRect();
         const menuW = 224;
         const menuH = 196;
@@ -1106,15 +1111,16 @@
         dom.contextMenu.style.left = `${left}px`;
         dom.contextMenu.style.top = `${top}px`;
         dom.contextMenu.hidden = false;
-    });
+    }
 
-    // Botão direito na aresta / arco -> menu contextual (peso, inverter direção, excluir)
-    cy.on('cxttap', 'edge', function (evt) {
+    function openEdgeContextMenu(edgeId, renderedPos, fromTouchOrPen) {
         closePopovers();
         closeContextMenu();
         clearSelection();
 
-        const edge = evt.target;
+        const edge = cy.$id(edgeId);
+        if (!edge.length) return;
+
         contextEdgeId = edge.id();
 
         const s = edge.source().id();
@@ -1131,7 +1137,7 @@
             ? ' Excluir laço'
             : (isDirected ? ' Excluir arco' : ' Excluir aresta');
 
-        const rendered = evt.renderedPosition || { x: 180, y: 180 };
+        const rendered = renderedPos || (typeof edge.renderedMidpoint === 'function' ? edge.renderedMidpoint() : { x: 180, y: 180 });
         const rect = dom.cyContainer.getBoundingClientRect();
         const menuW = 244;
         const menuH = isDirected && !isLoop ? 226 : 192;
@@ -1145,8 +1151,84 @@
         dom.edgeContextMenu.style.top = `${top}px`;
         dom.edgeContextMenu.hidden = false;
 
-        dom.edgeWeightInput.focus();
-        dom.edgeWeightInput.select();
+        if (!fromTouchOrPen) {
+            dom.edgeWeightInput.focus();
+            dom.edgeWeightInput.select();
+        }
+    }
+
+    // 1 clique na área vazia da tela (modo Editar) -> cria nó
+    cy.on('tap', function (event) {
+        if (editor.isCyTapSuppressed()) return;
+        closeContextMenu();
+        closePopovers();
+
+        if (event.target === cy) {
+            if (currentToolMode !== 'edit') {
+                editor.clearSubgraphSelection(false);
+                return;
+            }
+            if (selectedNodeId !== null || selectedEdgeId !== null) {
+                clearSelection();
+            }
+            editor.createNodeAtModel(event.position.x, event.position.y);
+        }
+    });
+
+    // Clique em nó (modo Editar) -> seleciona, liga A->B ou cria laço A->A
+    cy.on('tap', 'node', function (evt) {
+        if (editor.isCyTapSuppressed()) return;
+        closeContextMenu();
+        closePopovers();
+
+        if (currentToolMode === 'select' && activeBrush === null) {
+            // No modo Seleção, tocar num nó o seleciona (ou limpa seleção múltipla)
+            const clickedId = evt.target.id();
+            editor.selectSubgraph([clickedId]);
+            return;
+        }
+
+        if (currentToolMode !== 'edit' && activeBrush === null) return;
+        handleNodeTapById(evt.target.id());
+    });
+
+    // 2 cliques na aresta (modo Editar) -> deleta aresta
+    cy.on('tap', 'edge', function (evt) {
+        if (editor.isCyTapSuppressed()) return;
+        if (currentToolMode !== 'edit') return;
+        closeContextMenu();
+        closePopovers();
+
+        const edge = evt.target;
+        const clickedEdgeId = edge.id();
+
+        if (selectedNodeId !== null) {
+            cy.$id(selectedNodeId).removeClass('selected-link');
+            selectedNodeId = null;
+        }
+
+        if (selectedEdgeId === clickedEdgeId) {
+            editor.removeEdge(clickedEdgeId);
+            selectedEdgeId = null;
+            updateStatusBar();
+        } else {
+            if (selectedEdgeId !== null) {
+                cy.$id(selectedEdgeId).removeClass('edge-selected');
+            }
+            selectedEdgeId = clickedEdgeId;
+            edge.addClass('edge-selected');
+            updateStatusBar();
+        }
+    });
+
+    // Botão direito no nó -> menu contextual flutuante (desktop)
+    cy.on('cxttap', 'node', function (evt) {
+        openNodeContextMenu(evt.target.id(), evt.renderedPosition);
+    });
+
+    // Botão direito na aresta / arco -> menu contextual (desktop)
+    cy.on('cxttap', 'edge', function (evt) {
+        openEdgeContextMenu(evt.target.id(), evt.renderedPosition);
     });
 
     cy.on('zoom', updateZoomLabel);
@@ -1155,15 +1237,8 @@
     // Menu Contextual do Nó e da Aresta
     // =========================================================================
 
-    const COLOR_CLASSES = ['color-blue', 'color-emerald', 'color-amber', 'color-red', 'color-violet'];
-
     function applyNodeColor(node, colorName) {
-        if (!node || !node.length) return;
-        node.removeClass(COLOR_CLASSES.join(' '));
-        if (colorName !== 'default') {
-            node.addClass(`color-${colorName}`);
-        }
-        node.data('customColor', colorName);
+        editor.setNodeColor(node, colorName);
     }
 
     dom.colorSwatches.addEventListener('click', function (e) {
@@ -1256,6 +1331,7 @@
     function syncViewportAfterLayoutChange() {
         setTimeout(() => {
             cy.resize();
+            inkLayer.resize();
             if (cy.elements().length > 0) {
                 cy.fit(cy.elements(), 84);
                 if (cy.zoom() > 1.15) {
@@ -1914,7 +1990,8 @@
         });
 
         cy.add(elements);
-        contNode = preset.nodes.length;
+        editor.setNextNodeCounter(preset.nodes.length);
+        editor.clearSubgraphSelection(true);
 
         syncGraphModeUI();
 
@@ -2522,8 +2599,9 @@
 
         invalidateSimulationIfRunning();
         clearSelection();
+        editor.clearSubgraphSelection(true);
         cy.elements().remove();
-        contNode = 0;
+        editor.resetNodeCounter();
         syncGraphUI();
         showToast('Lousa limpa.');
     });
@@ -2702,9 +2780,25 @@
         updateZoomLabel();
     });
 
+    dom.toolRail.addEventListener('click', function (e) {
+        const btn = e.target.closest('.tool-btn');
+        if (btn && btn.dataset.tool) {
+            setToolMode(btn.dataset.tool);
+        }
+    });
+
+    dom.btnDeleteSubgraph.addEventListener('click', function () {
+        const removed = editor.deleteSelectedSubgraph();
+        if (removed > 0) {
+            showToast(`${removed} ${removed === 1 ? 'vértice removido' : 'vértices removidos'}.`);
+        }
+    });
+
     dom.btnCancelSelection.addEventListener('click', function () {
         if (activeBrush !== null) {
             setActiveBrush(null);
+        } else if (editor.getSelectedSubgraphIds().length > 0) {
+            editor.clearSubgraphSelection(false);
         } else {
             clearSelection();
         }
@@ -2716,7 +2810,9 @@
             closePopovers();
         }
         if (!e.target.closest('#optionsNode') && !e.target.closest('#optionsEdge')) {
-            closeContextMenu();
+            if (performance.now() >= suppressContextCloseUntil) {
+                closeContextMenu();
+            }
         }
         if (!e.target.closest('#algo-picker')) {
             closeAlgoPicker();
@@ -2731,6 +2827,12 @@
         if (e.key === 'Escape') {
             if (activeBrush !== null) {
                 setActiveBrush(null);
+            }
+            if (editor.getSelectedSubgraphIds().length > 0) {
+                editor.clearSubgraphSelection(false);
+            }
+            if (currentToolMode !== 'edit') {
+                setToolMode('edit');
             }
             closeAlgoPicker();
             clearSelection();

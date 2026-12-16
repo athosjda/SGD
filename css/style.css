@@ -133,6 +133,61 @@ body {
     width: 100%;
     height: 100%;
     cursor: crosshair;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+}
+
+body[data-tool="select"] .whiteboard-canvas {
+    cursor: default;
+}
+
+body[data-tool="erase"] .whiteboard-canvas {
+    cursor: crosshair;
+}
+
+.ink-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.tool-rail {
+    position: absolute;
+    top: 76px;
+    left: var(--edge-gap);
+    z-index: 22;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tool-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tool-btn:hover {
+    background: var(--surface-muted);
+    color: var(--text);
+}
+
+.tool-btn.is-active {
+    background: var(--accent);
+    color: #ffffff;
+}
+
+.tool-btn-danger.is-active {
+    background: var(--danger);
+    color: #ffffff;
 }
 
 /* ==========================================================================
@@ -840,6 +895,17 @@ body[data-theme="dark"] .mode-toggle-btn.is-active {
     background: var(--accent-soft);
     border-color: var(--accent);
     color: var(--accent-text);
+}
+
+.status-danger-btn {
+    color: var(--danger);
+    border-color: rgba(220, 38, 38, 0.28);
+}
+
+.status-danger-btn:hover {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--danger);
 }
 
 /* ==========================================================================
@@ -1979,6 +2045,10 @@ body.brush-active .whiteboard-canvas {
         order: 3;
         width: 100%;
         justify-content: center;
+    }
+
+    .tool-rail {
+        top: 112px;
     }
 
     .hud-bottom {
