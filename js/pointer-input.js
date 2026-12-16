@@ -112,6 +112,7 @@
                 if (this.captured && this.captured.pointerId === e.pointerId) {
                     this.ink.cancelActiveStroke();
                     this.captured = null;
+                    this.editor.setCanvasNavigationLocked(false);
                 }
                 this.editor.suppressNextCyTap(450);
 
@@ -145,6 +146,7 @@
                 this.ink.cancelActiveStroke();
                 this.captured = null;
             }
+            this.editor.setCanvasNavigationLocked(false);
         }
 
         _clearPendingErase(fadeOut) {
@@ -280,7 +282,9 @@
                 const strokeKind = this._shouldInterceptStroke(e.pointerType, pt);
                 if (!strokeKind) return;
 
-                // Intercepta para desenhar na camada de tinta sem acionar pan/tap do Cytoscape
+                // Intercepta para desenhar na camada de tinta sem acionar pan/drag/tap do Cytoscape
+                this.editor.setCanvasNavigationLocked(true);
+                e.stopImmediatePropagation();
                 e.stopPropagation();
                 e.preventDefault();
 
@@ -316,6 +320,7 @@
 
                 if (!this.captured || this.captured.pointerId !== e.pointerId) return;
 
+                e.stopImmediatePropagation();
                 e.stopPropagation();
                 e.preventDefault();
 
@@ -333,6 +338,8 @@
 
                 if (wasLongPressFired) {
                     if (this.cb.onLongPressRelease) this.cb.onLongPressRelease();
+                    this.editor.setCanvasNavigationLocked(false);
+                    e.stopImmediatePropagation();
                     e.stopPropagation();
                     e.preventDefault();
                     return;
@@ -340,11 +347,13 @@
 
                 if (!this.captured || this.captured.pointerId !== e.pointerId) return;
 
+                e.stopImmediatePropagation();
                 e.stopPropagation();
                 e.preventDefault();
 
                 const cap = this.captured;
                 this.captured = null;
+                this.editor.setCanvasNavigationLocked(false);
 
                 if (e.type === 'pointercancel') {
                     this.ink.cancelActiveStroke();
@@ -365,10 +374,59 @@
                 }
             };
 
+            // No iPadOS Safari, o Cytoscape escuta eventos legados touch*/mouse* em paralelo
+            // aos Pointer Events. Bloqueamos esses eventos durante traços capturados (ou toque
+            // único de Apple Pencil em modo de desenho/exclusão) para nunca arrastar a lousa junto.
+            this._blockLegacyTouch = (e) => {
+                if (e.touches && e.touches.length > 1) {
+                    // Multi-toque (pinça para zoom): libera o Cytoscape imediatamente
+                    this._cancelLongPress();
+                    this._cancelCapture();
+                    return;
+                }
+
+                const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+                const isStylus = Boolean(touch && touch.touchType === 'stylus');
+
+                let shouldBlock = this.captured !== null;
+                if (!shouldBlock && e.type === 'touchstart' && touch) {
+                    const rect = this.container.getBoundingClientRect();
+                    const pt = { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+                    const pType = isStylus ? 'pen' : 'touch';
+                    if (this._shouldInterceptStroke(pType, pt) !== null) {
+                        shouldBlock = true;
+                        this.editor.setCanvasNavigationLocked(true);
+                    }
+                }
+
+                if (shouldBlock) {
+                    e.stopImmediatePropagation();
+                    e.stopPropagation();
+                    if (e.cancelable) e.preventDefault();
+                }
+            };
+
+            this._blockLegacyMouse = (e) => {
+                if (this.captured !== null) {
+                    e.stopImmediatePropagation();
+                    e.stopPropagation();
+                    if (e.cancelable) e.preventDefault();
+                }
+            };
+
             el.addEventListener('pointerdown', this._onPointerDown, { capture: true });
             el.addEventListener('pointermove', this._onPointerMove, { capture: true });
             el.addEventListener('pointerup', this._onPointerUpOrCancel, { capture: true });
             el.addEventListener('pointercancel', this._onPointerUpOrCancel, { capture: true });
+
+            el.addEventListener('touchstart', this._blockLegacyTouch, { capture: true, passive: false });
+            el.addEventListener('touchmove', this._blockLegacyTouch, { capture: true, passive: false });
+            el.addEventListener('touchend', this._blockLegacyTouch, { capture: true, passive: false });
+            el.addEventListener('touchcancel', this._blockLegacyTouch, { capture: true, passive: false });
+
+            el.addEventListener('mousedown', this._blockLegacyMouse, { capture: true });
+            el.addEventListener('mousemove', this._blockLegacyMouse, { capture: true });
+            el.addEventListener('mouseup', this._blockLegacyMouse, { capture: true });
         }
     }
 

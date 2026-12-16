@@ -351,6 +351,12 @@
             const pan = this.cy.pan();
             this.cy.pan({ x: pan.x + dx, y: pan.y + dy });
         }
+
+        setCanvasNavigationLocked(locked) {
+            const isLocked = Boolean(locked);
+            this.cy.userPanningEnabled(!isLocked);
+            this.cy.autoungrabify(isLocked);
+        }
     }
 
     global.SGD.GraphEditor = GraphEditor;
