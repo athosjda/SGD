@@ -18,6 +18,7 @@
     let currentToolMode = 'edit'; // 'edit' | 'ink' | 'select' | 'erase'
 
     let selectedAlgo = 'BFS';
+    let matrizEstado = [];
     let currentStep = 0;
     let playTimer = null;
     let playSpeedIndex = 0;
@@ -1745,12 +1746,13 @@
             targetId: targetVal || null
         };
 
+        const algoritmos = window.SGD.Algoritmos;
         if (selectedAlgo === 'BFS') {
-            matrizEstado = executarBFS(adj, nodeIds, startId, findEdgeId, algoOptions);
+            matrizEstado = algoritmos.bfs(adj, nodeIds, startId, findEdgeId, algoOptions);
         } else if (selectedAlgo === 'DFS') {
-            matrizEstado = executarDFS(adj, nodeIds, startId, findEdgeId, algoOptions);
+            matrizEstado = algoritmos.dfs(adj, nodeIds, startId, findEdgeId, algoOptions);
         } else if (selectedAlgo === 'DIJKSTRA') {
-            matrizEstado = executarDijkstra(adj, nodeIds, startId, findEdgeId, algoOptions);
+            matrizEstado = algoritmos.dijkstra(adj, nodeIds, startId, findEdgeId, algoOptions);
         } else if (selectedAlgo === 'BELLMAN_FORD') {
             const edgesList = cy.edges().map((e) => ({
                 id: e.id(),
@@ -1758,7 +1760,7 @@
                 target: e.target().id(),
                 weight: getEdgeWeight(e.id())
             }));
-            matrizEstado = executarBellmanFord(edgesList, nodeIds, startId, findEdgeId, algoOptions);
+            matrizEstado = algoritmos.bellmanFord(edgesList, nodeIds, startId, findEdgeId, algoOptions);
         }
 
         dom.algoEmptyHint.hidden = true;
@@ -2446,7 +2448,7 @@
             if (!isDirected && adjR[t] && !adjR[t].includes(s)) adjR[t].push(s);
         });
 
-        const result = verificarAtribuicaoPapeis(
+        const result = window.SGD.Verificadores.atribuicaoDePapeis(
             { nodeIds: nodeIds, colors: colorsG, adj: adjG, edges: edgesG },
             { roleIds: roleIds, adj: adjR },
             { requireSurjective: dom.chkRoleSurjective.checked, isDirected: isDirected }
