@@ -83,6 +83,15 @@
             keywords: 'bellman ford caminho minimo negativo ciclo relaxamento'
         },
         {
+            id: 'PRIM',
+            category: 'Árvore Geradora Mínima',
+            name: 'Prim',
+            shortSub: 'Árvore geradora mínima (AGM)',
+            desc: 'Constrói a AGM expandindo a aresta mais leve do corte',
+            badge: 'AGM · G',
+            keywords: 'prim agm mst arvore geradora minima spanning tree corte minimo'
+        },
+        {
             id: 'ROLE',
             category: 'Coloração & Papéis',
             name: 'Atribuição de Papéis',
@@ -100,6 +109,7 @@
         DFS: 'Explora cada ramo até o fundo usando recursão/pilha (LIFO), registrando tempos de descoberta e finalização.',
         DIJKSTRA: 'Encontra caminhos mínimos a partir da origem s usando fila de prioridade (guloso) com relaxamento de arestas de peso não negativo.',
         BELLMAN_FORD: 'Calcula caminhos mínimos relaxando todas as arestas em até |V|−1 iterações; aceita pesos negativos e detecta ciclos negativos.',
+        PRIM: 'Constrói a Árvore Geradora Mínima (AGM) de um grafo não direcionado expandindo, a cada passo, a aresta mais leve que cruza o corte (T, V \\ T).',
         ROLE: 'Verificação polinomial de atribuição de papéis: verifica se a coloração atual da lousa G respeita exatamente as vizinhanças do grafo de papel R.'
     };
 
@@ -119,6 +129,10 @@
         BELLMAN_FORD: [
             { label: 'Tempo', tex: 'O(|V|\\cdot|E|)', fallback: 'O(|V|·|E|)' },
             { label: 'Pesos', tex: 'w(u,v) \\in \\mathbb{R}', fallback: 'w(u,v) ∈ ℝ' }
+        ],
+        PRIM: [
+            { label: 'Tempo', tex: 'O(|E|\\log|V|)', fallback: 'O(|E| log |V|)' },
+            { label: 'Objetivo', tex: '\\min \\sum_{e \\in T} w(e)', fallback: 'min Σ w(e)' }
         ],
         ROLE: [
             { label: 'Condição', tex: 'p(N_G(v)) = N_R(p(v))', fallback: 'p(N_G(v)) = N_R(p(v))' },
@@ -869,6 +883,18 @@
             dom.weightedAlgoNote.hidden = true;
             return;
         }
+        if (selectedAlgo === 'PRIM') {
+            if (isDirected) {
+                dom.weightedAlgoNote.textContent = 'O algoritmo de Prim requer um grafo não direcionado. Desative o modo Direcionado na barra superior para calcular a AGM.';
+                dom.weightedAlgoNote.hidden = false;
+            } else if (!isWeighted) {
+                dom.weightedAlgoNote.textContent = 'Modo não ponderado: Prim considerará peso w = 1 em todas as arestas. Ative Ponderado na barra superior para editar pesos.';
+                dom.weightedAlgoNote.hidden = false;
+            } else {
+                dom.weightedAlgoNote.hidden = true;
+            }
+            return;
+        }
         if (selectedAlgo === 'DIJKSTRA' || selectedAlgo === 'BELLMAN_FORD') {
             const name = selectedAlgo === 'DIJKSTRA' ? 'Dijkstra' : 'Bellman-Ford';
             if (!isWeighted) {
@@ -1534,7 +1560,8 @@
             BFS: 'BFS',
             DFS: 'DFS',
             DIJKSTRA: 'Dijkstra',
-            BELLMAN_FORD: 'Bellman-Ford'
+            BELLMAN_FORD: 'Bellman-Ford',
+            PRIM: 'Prim (AGM)'
         };
         dom.algoRunningTag.textContent = tagNames[snap.algorithm] || snap.algorithm;
         dom.stepBadge.textContent = `Passo ${clamped} / ${totalLast}`;
@@ -1553,6 +1580,7 @@
         // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila de Prioridade Q ou Iterações Bellman-Ford)
         const isDijkstra = snap.algorithm === 'DIJKSTRA';
         const isBellmanFord = snap.algorithm === 'BELLMAN_FORD';
+        const isPrim = snap.algorithm === 'PRIM';
 
         if (snap.algorithm === 'BFS') {
             dom.dsLabel.textContent = 'Fila (Queue)';
@@ -1563,6 +1591,9 @@
         } else if (isDijkstra) {
             dom.dsLabel.textContent = 'Fila de Prioridade (Q)';
             dom.dsOrderHint.textContent = 'menor d[v] → maior';
+        } else if (isPrim) {
+            dom.dsLabel.textContent = 'Fila de Prioridade (Q)';
+            dom.dsOrderHint.textContent = 'menor key[v] → maior';
         } else {
             dom.dsLabel.textContent = 'Iterações de relaxamento';
             dom.dsOrderHint.textContent = '1 … |V|−1 · ciclo';
@@ -1597,12 +1628,16 @@
 
         // 4. Tabela CLRS de estados (notação matemática em Latin Modern Math via KaTeX)
         const isShortestPath = isDijkstra || isBellmanFord;
-        if (snap.algorithm === 'BFS' || isShortestPath) {
+        const isFourCol = snap.algorithm === 'BFS' || isShortestPath || isPrim;
+        if (isFourCol) {
+            const fourthHeader = isPrim
+                ? renderMath('\\text{key}[v]', 'key[v]')
+                : renderMath('d[v]', 'd[v]');
             dom.tableHead.innerHTML = `<tr>
                 <th class="math-th">${renderMath('v', 'v')}</th>
-                <th>${isShortestPath ? 'Estado' : 'Cor'}</th>
+                <th>${(isShortestPath || isPrim) ? 'Estado' : 'Cor'}</th>
                 <th class="math-th">${renderMath('\\pi[v]', 'π[v]')}</th>
-                <th class="math-th">${renderMath('d[v]', 'd[v]')}</th>
+                <th class="math-th">${fourthHeader}</th>
             </tr>`;
         } else {
             dom.tableHead.innerHTML = `<tr>
@@ -1615,22 +1650,25 @@
         }
 
         // Atualiza legenda conforme o algoritmo em exibição
-        dom.legendWhiteLabel.textContent = isShortestPath ? 'Aberto (∞)' : 'Branco (não visitado)';
-        dom.legendGrayLabel.textContent = isDijkstra ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)');
-        dom.legendBlackLabel.textContent = isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)');
-        dom.legendTreeLabel.textContent = isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore';
-        dom.legendCycleLabel.textContent = isDijkstra ? 'Testada (sem melhoria)' : 'Retorno / ciclo';
+        dom.legendWhiteLabel.textContent = (isShortestPath || isPrim) ? 'Aberto (∞)' : 'Branco (não visitado)';
+        dom.legendGrayLabel.textContent = (isDijkstra || isPrim) ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)');
+        dom.legendBlackLabel.textContent = isPrim ? 'Na AGM (T)' : (isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)'));
+        dom.legendTreeLabel.textContent = isPrim ? 'Aresta na AGM' : (isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore');
+        dom.legendCycleLabel.textContent = (isDijkstra || isPrim) ? 'Testada (sem melhoria)' : 'Retorno / ciclo';
         dom.legendCycleLabel.parentElement.hidden = isBellmanFord;
-        dom.legendCross.hidden = !isDirected || isShortestPath;
+        dom.legendCross.hidden = isPrim ? false : (!isDirected || isShortestPath);
+        dom.legendCross.lastChild.textContent = isPrim ? 'Candidata (corte)' : 'Avanço / cruzamento';
         dom.legendPath.hidden = !isShortestPath;
         dom.legendNegCycle.hidden = !isBellmanFord;
 
         const emptyMath = renderMath('\\varnothing', '∅');
         const infMath = renderMath('\\infty', '∞');
 
-        const stateLabels = isDijkstra
-            ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
-            : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
+        const stateLabels = isPrim
+            ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Na AGM' }
+            : isDijkstra
+                ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
+                : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
 
         const negCycleNodeSet = new Set(snap.negCycleNodes || []);
 
@@ -1647,10 +1685,10 @@
             const corClass = `badge-${corVal.toLowerCase()}`;
             const badgeText = negCycleNodeSet.has(id)
                 ? 'Ciclo −'
-                : (isShortestPath ? (stateLabels[corVal] || corVal) : corVal);
+                : ((isShortestPath || isPrim) ? (stateLabels[corVal] || corVal) : corVal);
             const piVal = snap.pi[id] === null ? emptyMath : escapeHtml(snap.pi[id]);
 
-            if (snap.algorithm === 'BFS' || isShortestPath) {
+            if (isFourCol) {
                 const dVal = snap.d[id] === null ? infMath : escapeHtml(snap.d[id]);
                 tr.innerHTML = `
                     <td><strong>${escapeHtml(id)}</strong></td>
@@ -1728,6 +1766,11 @@
             return;
         }
 
+        if (selectedAlgo === 'PRIM' && isDirected) {
+            showToast('O algoritmo de Prim requer um grafo não direcionado. Desative o modo Direcionado.');
+            return;
+        }
+
         if (selectedAlgo === 'DIJKSTRA' && isWeighted) {
             const negativeEdges = cy.edges().filter((e) => Number(e.data('weight')) < 0);
             if (negativeEdges.length > 0) {
@@ -1761,6 +1804,8 @@
                 weight: getEdgeWeight(e.id())
             }));
             matrizEstado = algoritmos.bellmanFord(edgesList, nodeIds, startId, findEdgeId, algoOptions);
+        } else if (selectedAlgo === 'PRIM') {
+            matrizEstado = algoritmos.prim(adj, nodeIds, startId, findEdgeId, algoOptions);
         }
 
         dom.algoEmptyHint.hidden = true;
@@ -1898,6 +1943,29 @@
                 ['3', '1', -2],
                 ['4', '0', 2],
                 ['4', '3', 7]
+            ]
+        },
+        weightedMst: {
+            label: 'Grafo Ponderado (AGM)',
+            directed: false,
+            weighted: true,
+            // Grafo planar não direcionado (0 cruzamentos), ideal para Prim:
+            // AGM a partir de 0: (0,2)=5, (2,5)=6, (5,6)=4, (0,1)=7, (1,4)=7, (4,3)=5 -> W(T) = 34
+            nodes: [
+                { id: '0', x: 90, y: 245, color: 'blue' },
+                { id: '1', x: 240, y: 115 },
+                { id: '2', x: 240, y: 375 },
+                { id: '3', x: 380, y: 245 },
+                { id: '4', x: 520, y: 115 },
+                { id: '5', x: 520, y: 375 },
+                { id: '6', x: 670, y: 245 }
+            ],
+            edges: [
+                ['0', '1', 7], ['0', '2', 5],
+                ['1', '2', 9], ['1', '3', 8], ['1', '4', 7],
+                ['2', '3', 15], ['2', '5', 6],
+                ['3', '4', 5], ['3', '5', 8],
+                ['4', '5', 9], ['4', '6', 11], ['5', '6', 4]
             ]
         },
         p4Reducible: {
