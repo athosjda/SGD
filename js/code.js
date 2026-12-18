@@ -92,6 +92,15 @@
             keywords: 'prim agm mst arvore geradora minima spanning tree corte minimo'
         },
         {
+            id: 'KRUSKAL',
+            category: 'Árvore Geradora Mínima',
+            name: 'Kruskal',
+            shortSub: 'AGM via Union-Find',
+            desc: 'Ordena arestas por peso e une componentes sem formar ciclos',
+            badge: 'AGM · DSU',
+            keywords: 'kruskal agm mst arvore geradora minima floresta union find dsu conjuntos disjuntos'
+        },
+        {
             id: 'ROLE',
             category: 'Coloração & Papéis',
             name: 'Atribuição de Papéis',
@@ -110,6 +119,7 @@
         DIJKSTRA: 'Encontra caminhos mínimos a partir da origem s usando fila de prioridade (guloso) com relaxamento de arestas de peso não negativo.',
         BELLMAN_FORD: 'Calcula caminhos mínimos relaxando todas as arestas em até |V|−1 iterações; aceita pesos negativos e detecta ciclos negativos.',
         PRIM: 'Constrói a Árvore Geradora Mínima (AGM) de um grafo não direcionado expandindo, a cada passo, a aresta mais leve que cruza o corte (T, V \\ T).',
+        KRUSKAL: 'Constrói a Árvore (ou Floresta) Geradora Mínima ordenando todas as arestas por peso crescente e unindo componentes distintas via Union-Find.',
         ROLE: 'Verificação polinomial de atribuição de papéis: verifica se a coloração atual da lousa G respeita exatamente as vizinhanças do grafo de papel R.'
     };
 
@@ -133,6 +143,10 @@
         PRIM: [
             { label: 'Tempo', tex: 'O(|E|\\log|V|)', fallback: 'O(|E| log |V|)' },
             { label: 'Objetivo', tex: '\\min \\sum_{e \\in T} w(e)', fallback: 'min Σ w(e)' }
+        ],
+        KRUSKAL: [
+            { label: 'Tempo', tex: 'O(|E|\\log|E|)', fallback: 'O(|E| log |E|)' },
+            { label: 'Estrutura', tex: '\\text{Union-Find (DSU)}', fallback: 'Union-Find (DSU)' }
         ],
         ROLE: [
             { label: 'Condição', tex: 'p(N_G(v)) = N_R(p(v))', fallback: 'p(N_G(v)) = N_R(p(v))' },
@@ -188,6 +202,7 @@
         legendPath: document.getElementById('legend-path'),
         legendNegCycle: document.getElementById('legend-neg-cycle'),
         traversalConfig: document.getElementById('traversal-config'),
+        startNodeWrap: document.getElementById('start-node-wrap'),
         nodeSelect: document.getElementById('node'),
         targetNodeRow: document.getElementById('target-node-row'),
         nodeTargetSelect: document.getElementById('node-target'),
@@ -883,12 +898,13 @@
             dom.weightedAlgoNote.hidden = true;
             return;
         }
-        if (selectedAlgo === 'PRIM') {
+        if (selectedAlgo === 'PRIM' || selectedAlgo === 'KRUSKAL') {
+            const name = selectedAlgo === 'PRIM' ? 'Prim' : 'Kruskal';
             if (isDirected) {
-                dom.weightedAlgoNote.textContent = 'O algoritmo de Prim requer um grafo não direcionado. Desative o modo Direcionado na barra superior para calcular a AGM.';
+                dom.weightedAlgoNote.textContent = `O algoritmo de ${name} requer um grafo não direcionado. Desative o modo Direcionado na barra superior para calcular a AGM.`;
                 dom.weightedAlgoNote.hidden = false;
             } else if (!isWeighted) {
-                dom.weightedAlgoNote.textContent = 'Modo não ponderado: Prim considerará peso w = 1 em todas as arestas. Ative Ponderado na barra superior para editar pesos.';
+                dom.weightedAlgoNote.textContent = `Modo não ponderado: ${name} considerará peso w = 1 em todas as arestas. Ative Ponderado na barra superior para editar pesos.`;
                 dom.weightedAlgoNote.hidden = false;
             } else {
                 dom.weightedAlgoNote.hidden = true;
@@ -1485,6 +1501,8 @@
 
         const isRoleMode = algo === 'ROLE';
         dom.traversalConfig.hidden = isRoleMode;
+        dom.startNodeWrap.hidden = algo === 'KRUSKAL';
+        dom.btnRunAlgo.style.flex = algo === 'KRUSKAL' ? '1' : '';
         dom.targetNodeRow.hidden = algo !== 'DIJKSTRA' && algo !== 'BELLMAN_FORD';
         dom.rolePanel.hidden = !isRoleMode;
         updateWeightedAlgoNotice();
@@ -1561,7 +1579,8 @@
             DFS: 'DFS',
             DIJKSTRA: 'Dijkstra',
             BELLMAN_FORD: 'Bellman-Ford',
-            PRIM: 'Prim (AGM)'
+            PRIM: 'Prim (AGM)',
+            KRUSKAL: 'Kruskal (AGM)'
         };
         dom.algoRunningTag.textContent = tagNames[snap.algorithm] || snap.algorithm;
         dom.stepBadge.textContent = `Passo ${clamped} / ${totalLast}`;
@@ -1577,10 +1596,11 @@
         dom.stepDescription.classList.toggle('is-danger', Boolean(snap.isDanger));
         dom.stepDescription.innerHTML = formatMathText(snap.description);
 
-        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila de Prioridade Q ou Iterações Bellman-Ford)
+        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila de Prioridade Q, Arestas Ordenadas ou Iterações)
         const isDijkstra = snap.algorithm === 'DIJKSTRA';
         const isBellmanFord = snap.algorithm === 'BELLMAN_FORD';
         const isPrim = snap.algorithm === 'PRIM';
+        const isKruskal = snap.algorithm === 'KRUSKAL';
 
         if (snap.algorithm === 'BFS') {
             dom.dsLabel.textContent = 'Fila (Queue)';
@@ -1594,6 +1614,9 @@
         } else if (isPrim) {
             dom.dsLabel.textContent = 'Fila de Prioridade (Q)';
             dom.dsOrderHint.textContent = 'menor key[v] → maior';
+        } else if (isKruskal) {
+            dom.dsLabel.textContent = 'Arestas ordenadas (restantes)';
+            dom.dsOrderHint.textContent = 'menor peso → maior';
         } else {
             dom.dsLabel.textContent = 'Iterações de relaxamento';
             dom.dsOrderHint.textContent = '1 … |V|−1 · ciclo';
@@ -1603,7 +1626,7 @@
         if (snap.queueOrStack.length === 0) {
             const emptySpan = document.createElement('span');
             emptySpan.className = 'ds-empty';
-            emptySpan.textContent = 'Vazia';
+            emptySpan.textContent = isKruskal ? 'Concluído' : 'Vazia';
             dom.dsItems.appendChild(emptySpan);
         } else {
             snap.queueOrStack.forEach((item, idx) => {
@@ -1628,15 +1651,21 @@
 
         // 4. Tabela CLRS de estados (notação matemática em Latin Modern Math via KaTeX)
         const isShortestPath = isDijkstra || isBellmanFord;
-        const isFourCol = snap.algorithm === 'BFS' || isShortestPath || isPrim;
+        const isMst = isPrim || isKruskal;
+        const isFourCol = snap.algorithm === 'BFS' || isShortestPath || isMst;
         if (isFourCol) {
+            const thirdHeader = isKruskal
+                ? renderMath('\\text{rep}[v]', 'rep[v]')
+                : renderMath('\\pi[v]', 'π[v]');
             const fourthHeader = isPrim
                 ? renderMath('\\text{key}[v]', 'key[v]')
-                : renderMath('d[v]', 'd[v]');
+                : isKruskal
+                    ? renderMath('|C|', '|C|')
+                    : renderMath('d[v]', 'd[v]');
             dom.tableHead.innerHTML = `<tr>
                 <th class="math-th">${renderMath('v', 'v')}</th>
-                <th>${(isShortestPath || isPrim) ? 'Estado' : 'Cor'}</th>
-                <th class="math-th">${renderMath('\\pi[v]', 'π[v]')}</th>
+                <th>${(isShortestPath || isMst) ? 'Estado' : 'Cor'}</th>
+                <th class="math-th">${thirdHeader}</th>
                 <th class="math-th">${fourthHeader}</th>
             </tr>`;
         } else {
@@ -1650,13 +1679,14 @@
         }
 
         // Atualiza legenda conforme o algoritmo em exibição
-        dom.legendWhiteLabel.textContent = (isShortestPath || isPrim) ? 'Aberto (∞)' : 'Branco (não visitado)';
+        dom.legendWhiteLabel.textContent = isKruskal ? 'Isolado (|C|=1)' : ((isShortestPath || isPrim) ? 'Aberto (∞)' : 'Branco (não visitado)');
         dom.legendGrayLabel.textContent = (isDijkstra || isPrim) ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)');
-        dom.legendBlackLabel.textContent = isPrim ? 'Na AGM (T)' : (isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)'));
-        dom.legendTreeLabel.textContent = isPrim ? 'Aresta na AGM' : (isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore');
-        dom.legendCycleLabel.textContent = (isDijkstra || isPrim) ? 'Testada (sem melhoria)' : 'Retorno / ciclo';
+        dom.legendGrayLabel.parentElement.hidden = isKruskal;
+        dom.legendBlackLabel.textContent = isMst ? 'Na AGM (T)' : (isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)'));
+        dom.legendTreeLabel.textContent = isMst ? 'Aresta na AGM' : (isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore');
+        dom.legendCycleLabel.textContent = isKruskal ? 'Descartada (ciclo)' : ((isDijkstra || isPrim) ? 'Testada (sem melhoria)' : 'Retorno / ciclo');
         dom.legendCycleLabel.parentElement.hidden = isBellmanFord;
-        dom.legendCross.hidden = isPrim ? false : (!isDirected || isShortestPath);
+        dom.legendCross.hidden = isPrim ? false : (!isDirected || isShortestPath || isKruskal);
         dom.legendCross.lastChild.textContent = isPrim ? 'Candidata (corte)' : 'Avanço / cruzamento';
         dom.legendPath.hidden = !isShortestPath;
         dom.legendNegCycle.hidden = !isBellmanFord;
@@ -1664,11 +1694,13 @@
         const emptyMath = renderMath('\\varnothing', '∅');
         const infMath = renderMath('\\infty', '∞');
 
-        const stateLabels = isPrim
-            ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Na AGM' }
-            : isDijkstra
-                ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
-                : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
+        const stateLabels = isKruskal
+            ? { Branco: 'Isolado', Cinza: 'Unido', Preto: 'Na AGM' }
+            : isPrim
+                ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Na AGM' }
+                : isDijkstra
+                    ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
+                    : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
 
         const negCycleNodeSet = new Set(snap.negCycleNodes || []);
 
@@ -1685,7 +1717,7 @@
             const corClass = `badge-${corVal.toLowerCase()}`;
             const badgeText = negCycleNodeSet.has(id)
                 ? 'Ciclo −'
-                : ((isShortestPath || isPrim) ? (stateLabels[corVal] || corVal) : corVal);
+                : ((isShortestPath || isMst) ? (stateLabels[corVal] || corVal) : corVal);
             const piVal = snap.pi[id] === null ? emptyMath : escapeHtml(snap.pi[id]);
 
             if (isFourCol) {
@@ -1760,14 +1792,9 @@
             return;
         }
 
-        const startId = dom.nodeSelect.value;
-        if (!startId || !nodeIds.includes(startId)) {
-            showToast('Selecione um nó inicial válido.');
-            return;
-        }
-
-        if (selectedAlgo === 'PRIM' && isDirected) {
-            showToast('O algoritmo de Prim requer um grafo não direcionado. Desative o modo Direcionado.');
+        if ((selectedAlgo === 'PRIM' || selectedAlgo === 'KRUSKAL') && isDirected) {
+            const name = selectedAlgo === 'PRIM' ? 'Prim' : 'Kruskal';
+            showToast(`O algoritmo de ${name} requer um grafo não direcionado. Desative o modo Direcionado.`);
             return;
         }
 
@@ -1777,6 +1804,12 @@
                 showToast('Dijkstra exige pesos não negativos (w ≥ 0). Corrija arestas negativas.');
                 return;
             }
+        }
+
+        const startId = dom.nodeSelect.value;
+        if (selectedAlgo !== 'KRUSKAL' && (!startId || !nodeIds.includes(startId))) {
+            showToast('Selecione um nó inicial válido.');
+            return;
         }
 
         const targetVal = (selectedAlgo === 'DIJKSTRA' || selectedAlgo === 'BELLMAN_FORD')
@@ -1806,6 +1839,14 @@
             matrizEstado = algoritmos.bellmanFord(edgesList, nodeIds, startId, findEdgeId, algoOptions);
         } else if (selectedAlgo === 'PRIM') {
             matrizEstado = algoritmos.prim(adj, nodeIds, startId, findEdgeId, algoOptions);
+        } else if (selectedAlgo === 'KRUSKAL') {
+            const edgesList = cy.edges().map((e) => ({
+                id: e.id(),
+                source: e.source().id(),
+                target: e.target().id(),
+                weight: getEdgeWeight(e.id())
+            }));
+            matrizEstado = algoritmos.kruskal(edgesList, nodeIds, algoOptions);
         }
 
         dom.algoEmptyHint.hidden = true;
