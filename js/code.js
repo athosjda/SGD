@@ -101,6 +101,15 @@
             keywords: 'kruskal agm mst arvore geradora minima floresta union find dsu conjuntos disjuntos'
         },
         {
+            id: 'BLOSSOM',
+            category: 'Emparelhamento',
+            name: 'Edmonds Blossom',
+            shortSub: 'Máximo geral',
+            desc: 'Contração de flores (ciclos ímpares) e caminhos aumentantes',
+            badge: 'O(|V|³)',
+            keywords: 'edmonds blossom flor emparelhamento maximo matching ciclo impar aumentante'
+        },
+        {
             id: 'ROLE',
             category: 'Coloração & Papéis',
             name: 'Atribuição de Papéis',
@@ -120,6 +129,7 @@
         BELLMAN_FORD: 'Calcula caminhos mínimos relaxando todas as arestas em até |V|−1 iterações; aceita pesos negativos e detecta ciclos negativos.',
         PRIM: 'Constrói a Árvore Geradora Mínima (AGM) de um grafo não direcionado expandindo, a cada passo, a aresta mais leve que cruza o corte (T, V \\ T).',
         KRUSKAL: 'Constrói a Árvore (ou Floresta) Geradora Mínima ordenando todas as arestas por peso crescente e unindo componentes distintas via Union-Find.',
+        BLOSSOM: 'Encontra um emparelhamento de cardinalidade máxima em grafos gerais não direcionados, contraindo ciclos ímpares (flores) para descobrir caminhos aumentantes.',
         ROLE: 'Verificação polinomial de atribuição de papéis: verifica se a coloração atual da lousa G respeita exatamente as vizinhanças do grafo de papel R.'
     };
 
@@ -147,6 +157,10 @@
         KRUSKAL: [
             { label: 'Tempo', tex: 'O(|E|\\log|E|)', fallback: 'O(|E| log |E|)' },
             { label: 'Estrutura', tex: '\\text{Union-Find (DSU)}', fallback: 'Union-Find (DSU)' }
+        ],
+        BLOSSOM: [
+            { label: 'Tempo', tex: 'O(|V|^3)', fallback: 'O(|V|³)' },
+            { label: 'Objetivo', tex: '\\max |M|', fallback: 'max |M|' }
         ],
         ROLE: [
             { label: 'Condição', tex: 'p(N_G(v)) = N_R(p(v))', fallback: 'p(N_G(v)) = N_R(p(v))' },
@@ -399,6 +413,17 @@
                 style: {
                     'background-color': '#dc2626',
                     'border-color': '#991b1b',
+                    'border-width': 4.5,
+                    'color': '#ffffff',
+                    'width': 50,
+                    'height': 50
+                }
+            },
+            {
+                selector: 'node.algo-blossom',
+                style: {
+                    'background-color': '#7c3aed',
+                    'border-color': '#c4b5fd',
                     'border-width': 4.5,
                     'color': '#ffffff',
                     'width': 50,
@@ -896,6 +921,18 @@
     function updateWeightedAlgoNotice() {
         if (selectedAlgo === 'ROLE') {
             dom.weightedAlgoNote.hidden = true;
+            return;
+        }
+        if (selectedAlgo === 'BLOSSOM') {
+            if (isDirected) {
+                dom.weightedAlgoNote.textContent = 'O algoritmo de Edmonds Blossom requer um grafo não direcionado. Desative o modo Direcionado na barra superior.';
+                dom.weightedAlgoNote.hidden = false;
+            } else if (isWeighted) {
+                dom.weightedAlgoNote.textContent = 'Grafo ponderado ativo: Edmonds Blossom maximiza a cardinalidade |M| (quantidade de arestas emparelhadas), ignorando pesos.';
+                dom.weightedAlgoNote.hidden = false;
+            } else {
+                dom.weightedAlgoNote.hidden = true;
+            }
             return;
         }
         if (selectedAlgo === 'PRIM' || selectedAlgo === 'KRUSKAL') {
@@ -1500,9 +1537,10 @@
         renderAlgoFormulas(algo);
 
         const isRoleMode = algo === 'ROLE';
+        const noStartNode = algo === 'KRUSKAL' || algo === 'BLOSSOM';
         dom.traversalConfig.hidden = isRoleMode;
-        dom.startNodeWrap.hidden = algo === 'KRUSKAL';
-        dom.btnRunAlgo.style.flex = algo === 'KRUSKAL' ? '1' : '';
+        dom.startNodeWrap.hidden = noStartNode;
+        dom.btnRunAlgo.style.flex = noStartNode ? '1' : '';
         dom.targetNodeRow.hidden = algo !== 'DIJKSTRA' && algo !== 'BELLMAN_FORD';
         dom.rolePanel.hidden = !isRoleMode;
         updateWeightedAlgoNotice();
@@ -1526,7 +1564,7 @@
     }
 
     function clearAlgorithmClasses() {
-        cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active algo-path algo-neg-cycle');
+        cy.nodes().removeClass('algo-branco algo-cinza algo-preto algo-active algo-path algo-neg-cycle algo-blossom');
         cy.edges().removeClass('edge-tree edge-cycle edge-cross edge-active edge-path edge-neg-cycle');
     }
 
@@ -1580,7 +1618,8 @@
             DIJKSTRA: 'Dijkstra',
             BELLMAN_FORD: 'Bellman-Ford',
             PRIM: 'Prim (AGM)',
-            KRUSKAL: 'Kruskal (AGM)'
+            KRUSKAL: 'Kruskal (AGM)',
+            BLOSSOM: 'Edmonds Blossom'
         };
         dom.algoRunningTag.textContent = tagNames[snap.algorithm] || snap.algorithm;
         dom.stepBadge.textContent = `Passo ${clamped} / ${totalLast}`;
@@ -1596,11 +1635,12 @@
         dom.stepDescription.classList.toggle('is-danger', Boolean(snap.isDanger));
         dom.stepDescription.innerHTML = formatMathText(snap.description);
 
-        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila de Prioridade Q, Arestas Ordenadas ou Iterações)
+        // 3. Estrutura auxiliar (Fila BFS, Pilha DFS, Fila Q, Arestas, Emparelhamento M ou Iterações)
         const isDijkstra = snap.algorithm === 'DIJKSTRA';
         const isBellmanFord = snap.algorithm === 'BELLMAN_FORD';
         const isPrim = snap.algorithm === 'PRIM';
         const isKruskal = snap.algorithm === 'KRUSKAL';
+        const isBlossom = snap.algorithm === 'BLOSSOM';
 
         if (snap.algorithm === 'BFS') {
             dom.dsLabel.textContent = 'Fila (Queue)';
@@ -1617,6 +1657,10 @@
         } else if (isKruskal) {
             dom.dsLabel.textContent = 'Arestas ordenadas (restantes)';
             dom.dsOrderHint.textContent = 'menor peso → maior';
+        } else if (isBlossom) {
+            const mSize = snap.matchingSize || 0;
+            dom.dsLabel.textContent = 'Emparelhamento atual (M)';
+            dom.dsOrderHint.textContent = `|M| = ${mSize} ${mSize === 1 ? 'par' : 'pares'}`;
         } else {
             dom.dsLabel.textContent = 'Iterações de relaxamento';
             dom.dsOrderHint.textContent = '1 … |V|−1 · ciclo';
@@ -1626,7 +1670,7 @@
         if (snap.queueOrStack.length === 0) {
             const emptySpan = document.createElement('span');
             emptySpan.className = 'ds-empty';
-            emptySpan.textContent = isKruskal ? 'Concluído' : 'Vazia';
+            emptySpan.textContent = isKruskal ? 'Concluído' : (isBlossom ? 'Nenhum par (M = ∅)' : 'Vazia');
             dom.dsItems.appendChild(emptySpan);
         } else {
             snap.queueOrStack.forEach((item, idx) => {
@@ -1635,9 +1679,9 @@
                     chip.className = 'ds-chip' + (item.danger ? ' is-danger' : (item.active ? ' is-head' : ''));
                     chip.textContent = item.label;
                 } else {
-                    const isHighlight = snap.algorithm === 'DFS'
-                        ? idx === snap.queueOrStack.length - 1
-                        : idx === 0;
+                    const isHighlight = isBlossom
+                        ? false
+                        : (snap.algorithm === 'DFS' ? idx === snap.queueOrStack.length - 1 : idx === 0);
                     chip.className = 'ds-chip' + (isHighlight ? ' is-head' : '');
                     if (typeof item === 'object' && item !== null) {
                         chip.innerHTML = `${escapeHtml(item.id)}<small>(${escapeHtml(item.dist)})</small>`;
@@ -1652,19 +1696,23 @@
         // 4. Tabela CLRS de estados (notação matemática em Latin Modern Math via KaTeX)
         const isShortestPath = isDijkstra || isBellmanFord;
         const isMst = isPrim || isKruskal;
-        const isFourCol = snap.algorithm === 'BFS' || isShortestPath || isMst;
+        const isFourCol = snap.algorithm === 'BFS' || isShortestPath || isMst || isBlossom;
         if (isFourCol) {
-            const thirdHeader = isKruskal
-                ? renderMath('\\text{rep}[v]', 'rep[v]')
-                : renderMath('\\pi[v]', 'π[v]');
-            const fourthHeader = isPrim
-                ? renderMath('\\text{key}[v]', 'key[v]')
+            const thirdHeader = isBlossom
+                ? renderMath('\\text{match}[v]', 'match[v]')
                 : isKruskal
-                    ? renderMath('|C|', '|C|')
-                    : renderMath('d[v]', 'd[v]');
+                    ? renderMath('\\text{rep}[v]', 'rep[v]')
+                    : renderMath('\\pi[v]', 'π[v]');
+            const fourthHeader = isBlossom
+                ? renderMath('\\text{base}[v]', 'base[v]')
+                : isPrim
+                    ? renderMath('\\text{key}[v]', 'key[v]')
+                    : isKruskal
+                        ? renderMath('|C|', '|C|')
+                        : renderMath('d[v]', 'd[v]');
             dom.tableHead.innerHTML = `<tr>
                 <th class="math-th">${renderMath('v', 'v')}</th>
-                <th>${(isShortestPath || isMst) ? 'Estado' : 'Cor'}</th>
+                <th>${(isShortestPath || isMst || isBlossom) ? 'Estado' : 'Cor'}</th>
                 <th class="math-th">${thirdHeader}</th>
                 <th class="math-th">${fourthHeader}</th>
             </tr>`;
@@ -1679,30 +1727,34 @@
         }
 
         // Atualiza legenda conforme o algoritmo em exibição
-        dom.legendWhiteLabel.textContent = isKruskal ? 'Isolado (|C|=1)' : ((isShortestPath || isPrim) ? 'Aberto (∞)' : 'Branco (não visitado)');
-        dom.legendGrayLabel.textContent = (isDijkstra || isPrim) ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)');
+        dom.legendWhiteLabel.textContent = isBlossom ? 'Livre (exposto)' : (isKruskal ? 'Isolado (|C|=1)' : ((isShortestPath || isPrim) ? 'Aberto (∞)' : 'Branco (não visitado)'));
+        dom.legendGrayLabel.textContent = isBlossom ? 'Na árvore altern.' : ((isDijkstra || isPrim) ? 'Na fila Q' : (isBellmanFord ? 'Relaxado' : 'Cinza (descoberto)'));
         dom.legendGrayLabel.parentElement.hidden = isKruskal;
-        dom.legendBlackLabel.textContent = isMst ? 'Na AGM (T)' : (isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)'));
-        dom.legendTreeLabel.textContent = isMst ? 'Aresta na AGM' : (isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore');
-        dom.legendCycleLabel.textContent = isKruskal ? 'Descartada (ciclo)' : ((isDijkstra || isPrim) ? 'Testada (sem melhoria)' : 'Retorno / ciclo');
+        dom.legendBlackLabel.textContent = isBlossom ? 'Emparelhado' : (isMst ? 'Na AGM (T)' : (isDijkstra ? 'Fechado (S)' : (isBellmanFord ? 'Ótimo' : 'Preto (finalizado)')));
+        dom.legendTreeLabel.textContent = isBlossom ? 'Aresta em M' : (isMst ? 'Aresta na AGM' : (isShortestPath ? 'Árvore mínima (SPT)' : 'Aresta de árvore'));
+        dom.legendCycleLabel.textContent = isBlossom ? 'Árvore alternante' : (isKruskal ? 'Descartada (ciclo)' : ((isDijkstra || isPrim) ? 'Testada (sem melhoria)' : 'Retorno / ciclo'));
         dom.legendCycleLabel.parentElement.hidden = isBellmanFord;
-        dom.legendCross.hidden = isPrim ? false : (!isDirected || isShortestPath || isKruskal);
-        dom.legendCross.lastChild.textContent = isPrim ? 'Candidata (corte)' : 'Avanço / cruzamento';
-        dom.legendPath.hidden = !isShortestPath;
+        dom.legendCross.hidden = (isPrim || isBlossom) ? false : (!isDirected || isShortestPath || isKruskal);
+        dom.legendCross.lastChild.textContent = isBlossom ? 'Flor (Blossom)' : (isPrim ? 'Candidata (corte)' : 'Avanço / cruzamento');
+        dom.legendPath.hidden = !isShortestPath && !isBlossom;
+        dom.legendPath.lastChild.textContent = isBlossom ? 'Caminho aumentante' : 'Caminho mínimo';
         dom.legendNegCycle.hidden = !isBellmanFord;
 
         const emptyMath = renderMath('\\varnothing', '∅');
         const infMath = renderMath('\\infty', '∞');
 
-        const stateLabels = isKruskal
-            ? { Branco: 'Isolado', Cinza: 'Unido', Preto: 'Na AGM' }
-            : isPrim
-                ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Na AGM' }
-                : isDijkstra
-                    ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
-                    : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
+        const stateLabels = isBlossom
+            ? { Branco: 'Livre', Cinza: 'Árvore', Preto: 'Emparelhado' }
+            : isKruskal
+                ? { Branco: 'Isolado', Cinza: 'Unido', Preto: 'Na AGM' }
+                : isPrim
+                    ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Na AGM' }
+                    : isDijkstra
+                        ? { Branco: 'Aberto', Cinza: 'Fila Q', Preto: 'Fechado' }
+                        : { Branco: 'Aberto', Cinza: 'Relaxado', Preto: 'Ótimo' };
 
         const negCycleNodeSet = new Set(snap.negCycleNodes || []);
+        const blossomNodeSet = new Set(snap.blossomNodes || []);
 
         dom.tableBody.innerHTML = '';
         snap.nodeIds.forEach((id) => {
@@ -1714,14 +1766,18 @@
             }
 
             const corVal = snap.cor[id];
-            const corClass = `badge-${corVal.toLowerCase()}`;
+            const corClass = blossomNodeSet.has(id)
+                ? 'badge-blossom'
+                : `badge-${corVal.toLowerCase()}`;
             const badgeText = negCycleNodeSet.has(id)
                 ? 'Ciclo −'
-                : ((isShortestPath || isMst) ? (stateLabels[corVal] || corVal) : corVal);
+                : blossomNodeSet.has(id)
+                    ? 'Flor B'
+                    : ((isShortestPath || isMst || isBlossom) ? (stateLabels[corVal] || corVal) : corVal);
             const piVal = snap.pi[id] === null ? emptyMath : escapeHtml(snap.pi[id]);
 
             if (isFourCol) {
-                const dVal = snap.d[id] === null ? infMath : escapeHtml(snap.d[id]);
+                const dVal = snap.d[id] === null ? (isBlossom ? '—' : infMath) : escapeHtml(snap.d[id]);
                 tr.innerHTML = `
                     <td><strong>${escapeHtml(id)}</strong></td>
                     <td><span class="color-badge ${corClass}">${badgeText}</span></td>
@@ -1758,6 +1814,9 @@
             if (snap.activeNode === id) {
                 node.addClass('algo-active');
             }
+            if (blossomNodeSet.has(id)) {
+                node.addClass('algo-blossom');
+            }
             if (pathNodeSet.has(id)) {
                 node.addClass('algo-path');
             }
@@ -1792,8 +1851,10 @@
             return;
         }
 
-        if ((selectedAlgo === 'PRIM' || selectedAlgo === 'KRUSKAL') && isDirected) {
-            const name = selectedAlgo === 'PRIM' ? 'Prim' : 'Kruskal';
+        if ((selectedAlgo === 'PRIM' || selectedAlgo === 'KRUSKAL' || selectedAlgo === 'BLOSSOM') && isDirected) {
+            const name = selectedAlgo === 'PRIM'
+                ? 'Prim'
+                : (selectedAlgo === 'KRUSKAL' ? 'Kruskal' : 'Edmonds Blossom');
             showToast(`O algoritmo de ${name} requer um grafo não direcionado. Desative o modo Direcionado.`);
             return;
         }
@@ -1807,7 +1868,8 @@
         }
 
         const startId = dom.nodeSelect.value;
-        if (selectedAlgo !== 'KRUSKAL' && (!startId || !nodeIds.includes(startId))) {
+        const needsStart = selectedAlgo !== 'KRUSKAL' && selectedAlgo !== 'BLOSSOM';
+        if (needsStart && (!startId || !nodeIds.includes(startId))) {
             showToast('Selecione um nó inicial válido.');
             return;
         }
@@ -1847,6 +1909,8 @@
                 weight: getEdgeWeight(e.id())
             }));
             matrizEstado = algoritmos.kruskal(edgesList, nodeIds, algoOptions);
+        } else if (selectedAlgo === 'BLOSSOM') {
+            matrizEstado = algoritmos.edmondsBlossom(adj, nodeIds, findEdgeId);
         }
 
         dom.algoEmptyHint.hidden = true;
@@ -2007,6 +2071,28 @@
                 ['2', '3', 15], ['2', '5', 6],
                 ['3', '4', 5], ['3', '5', 8],
                 ['4', '5', 9], ['4', '6', 11], ['5', '6', 4]
+            ]
+        },
+        edmondsBlossom: {
+            label: 'Flor de Edmonds (Blossom)',
+            directed: false,
+            weighted: false,
+            // Clássico "Paths, Trees, and Flowers": haste 6-0-1, pentágono 1-2-3-4-5, saída 4-7.
+            // Contrai a flor {1,2,3,4,5} na base 1 e encontra emparelhamento perfeito |M| = 4!
+            nodes: [
+                { id: '6', x: 70, y: 260, color: 'emerald' },
+                { id: '0', x: 190, y: 260 },
+                { id: '1', x: 315, y: 260, color: 'violet' },
+                { id: '2', x: 405, y: 145 },
+                { id: '3', x: 540, y: 185 },
+                { id: '4', x: 540, y: 335 },
+                { id: '5', x: 405, y: 375 },
+                { id: '7', x: 675, y: 335, color: 'emerald' }
+            ],
+            edges: [
+                ['6', '0'], ['0', '1'],
+                ['1', '2'], ['2', '3'], ['3', '4'], ['4', '5'], ['5', '1'],
+                ['4', '7']
             ]
         },
         p4Reducible: {

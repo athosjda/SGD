@@ -1553,6 +1553,16 @@ body[data-theme="dark"] .color-badge.badge-preto {
     color: #ffffff;
 }
 
+.color-badge.badge-blossom {
+    background: rgba(124, 58, 237, 0.14);
+    color: #6d28d9;
+}
+
+body[data-theme="dark"] .color-badge.badge-blossom {
+    background: rgba(139, 92, 246, 0.24);
+    color: #ddd6fe;
+}
+
 /* Legend */
 .legend-grid {
     display: grid;
